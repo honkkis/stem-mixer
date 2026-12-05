@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SITE = ROOT / "dist"
 APP = (
     "LICENSE", "LICENSE-Demucs", "LICENSE-ORT", "LICENSE-FFT",
-    "audio.js", "dsp.js", "inference.js", "worker.js",
+    "audio.js", "dsp.js", "inference.js", "worker.js", "download-sw.js",
     "browser-model.js", "checkpoint-cache.js", "checkpoint-pytorch.js",
     "mega53.js", "scnet-roformer.js", "hybrid.js", "model-selection.js",
     "stem-mixer/index.html", "stem-mixer/app.js", "stem-mixer/mixer.js",

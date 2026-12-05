@@ -1,5 +1,5 @@
 import { decode, wave } from '../audio.js';
-import { makeZip, exportFilename } from './export.js';
+import { makeZip, exportFilename, prepareNamedDownload, releaseNamedDownload } from './export.js';
 import { RATE, STEMS } from '../dsp.js';
 import { COLORS, Waveforms } from './waveform.js';
 import { Mixer } from './mixer.js';
@@ -102,6 +102,12 @@ function showMP3(name) {
 let exporting = false;
 let preparedDownload;
 
+function releasePreparedDownload(prepared) {
+  if (!prepared) return;
+  if (prepared.named) void releaseNamedDownload(prepared.url).catch(() => {});
+  else URL.revokeObjectURL(prepared.url);
+}
+
 function clearPreparedDownload() {
   const previous = preparedDownload;
   preparedDownload = undefined;
@@ -110,22 +116,65 @@ function clearPreparedDownload() {
   link.removeAttribute('href');
   link.removeAttribute('download');
   $('save-download').hidden = true;
-  // Do not invalidate an in-progress browser download when preparing another.
-  if (previous) setTimeout(() => URL.revokeObjectURL(previous.url), 10 * 60_000);
+  $('share-download').hidden = true;
+  // Do not invalidate an in-progress download when preparing another.
+  if (previous) setTimeout(() => releasePreparedDownload(previous), 10 * 60_000);
 }
 
-function showPreparedDownload(blob, filename) {
-  const url = URL.createObjectURL(blob);
-  preparedDownload = { blob, filename, url };
+async function showPreparedDownload(blob, filename, project) {
+  let url, named = false;
+  try {
+    url = await prepareNamedDownload(blob, filename);
+    named = true;
+  } catch (error) {
+    console.warn('Named local download unavailable:', error);
+    url = URL.createObjectURL(blob);
+  }
+  const prepared = { blob, filename, url, named };
+  if (current !== project) {
+    releasePreparedDownload(prepared);
+    return;
+  }
+  preparedDownload = prepared;
   const link = $('download-ready');
   link.href = url;
-  link.download = filename;
+  if (named) {
+    // Navigation lets the service worker send attachment headers; Chrome can
+    // bypass service workers for links with the download attribute.
+    link.removeAttribute('download');
+    link.target = '_blank';
+    link.rel = 'noopener';
+  } else {
+    link.download = filename;
+    link.removeAttribute('target');
+    link.removeAttribute('rel');
+  }
   link.textContent = filename.endsWith('.zip') ? 'Download ZIP' : 'Download WAV';
   link.title = filename;
   link.hidden = false;
   $('save-download').hidden = typeof window.showSaveFilePicker !== 'function';
+  let canShare = false;
+  try {
+    canShare = Boolean(navigator.share && navigator.canShare?.({
+      files: [new File([blob], filename, {type: blob.type})],
+    }));
+  } catch { /* Sharing is optional. */ }
+  $('share-download').hidden = !canShare;
   const size = (blob.size / (1024 * 1024)).toFixed(1);
-  $('export-status').textContent = `Ready · ${size} MiB. Tap Download to save the file.`;
+  $('export-status').textContent = `${filename} · ${size} MiB. ${named ? 'Ready to download.' : 'Use Save as or Share if the browser changes the filename.'}`;
+}
+
+async function sharePreparedDownload() {
+  const prepared = preparedDownload;
+  if (!prepared) return;
+  try {
+    const file = new File([prepared.blob], prepared.filename, {type: prepared.blob.type});
+    await navigator.share({files: [file]});
+  } catch (error) {
+    if (preparedDownload === prepared && error?.name !== 'AbortError') {
+      $('export-status').textContent = `Sharing failed: ${error?.message ?? String(error)}. Try Download instead.`;
+    }
+  }
 }
 
 async function savePreparedDownload() {
@@ -182,7 +231,7 @@ async function exportProject(index = null) {
     }
     // A real, persistent link gives mobile browsers a fresh user gesture
     // instead of an asynchronous synthetic click that can be ignored.
-    if (current === project) showPreparedDownload(blob, filename);
+    if (current === project) await showPreparedDownload(blob, filename, project);
   } catch (error) {
     report(`Export failed: ${error?.message ?? String(error)}`);
   } finally {
@@ -685,6 +734,7 @@ $('seek').oninput = () => {
 };
 $('export-all').onclick = () => void exportProject();
 $('save-download').onclick = () => void savePreparedDownload();
+$('share-download').onclick = () => void sharePreparedDownload();
 wrapFader($('master'));
 $('master').oninput = () => {
   current.master = Number($('master').value);
