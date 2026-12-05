@@ -13,6 +13,44 @@ from verify_browser_weights import make_audio, site
 CHECKPOINT_HOST = "https://huggingface.co/noblebarkrr/BS-Roformer-MVSep-Mega-53-stems/resolve/"
 
 
+def verify_gpu_retry(browser, origin, audio, ignore_https_errors=False):
+    page = browser.new_page(ignore_https_errors=ignore_https_errors)
+    page.add_init_script("""() => {
+      Object.defineProperty(navigator, 'gpu', { value: {
+        requestAdapter: async () => ({ info: { isFallbackAdapter: false } }),
+      } });
+      localStorage.setItem('htdemucs-stem-mixer:backend', 'webgpu-fp32');
+      const setTimeoutOriginal = window.setTimeout;
+      window.setTimeout = (callback, delay, ...args) =>
+        setTimeoutOriginal(callback, delay === 25000 ? 100 : delay, ...args);
+      window.Worker = class {
+        postMessage({ mode, model, left, right }, transfer) {
+          const samples = structuredClone({ left, right }, { transfer });
+          if (mode === 'webgpu-fp32') {
+            this.onmessage({ data: { type: 'model-download', gpuPhase: 'startup',
+              message: 'Checking WebGPU adapter…' } });
+            return;
+          }
+          if (model !== 'hybrid' || !samples.left.some(value => value !== 0)) {
+            throw new Error('The retry lost its original audio or model.');
+          }
+          queueMicrotask(() => this.onmessage({ data: { type: 'result',
+            channels: [...Array(5)].flatMap(() => [samples.left.slice(), samples.right.slice()])
+              .concat([samples.left, samples.right]) } }));
+        }
+        terminate() {}
+      };
+    }""")
+    page.goto(origin + "/")
+    expect(page.locator("#separation-model")).to_have_value("hybrid")
+    page.locator("#file").set_input_files(audio)
+    expect(page.locator("#status")).to_have_text("Project saved on this device.")
+    expect(page.locator("#backend-status")).to_contain_text("Retried this file with WASM")
+    assert page.locator("#stems .stem").count() == 6
+    print("A stalled WebGPU worker restarted on WASM with the original audio.", flush=True)
+    page.close()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--url", help="Test a deployed mixer instead of dist")
@@ -31,6 +69,8 @@ def main():
         proxy = os.environ.get("HTTPS_PROXY")
         launch = [f"--proxy-server={proxy}", "--proxy-bypass-list=127.0.0.1;localhost"] if proxy else []
         browser = playwright.chromium.launch(executable_path=args.browser, args=launch)
+        if args.model == "hybrid":
+            verify_gpu_retry(browser, origin, audio, args.ignore_https_errors)
         page = browser.new_page(ignore_https_errors=args.ignore_https_errors)
         # A previous visit to the HTDemucs page may have stored this preference.
         page.add_init_script("localStorage.setItem('stem-separation:model', 'htdemucs');")

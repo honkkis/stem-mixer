@@ -216,48 +216,83 @@ async function start(selected) {
       return;
     }
     navigator.storage?.persist?.().catch(() => {});
-    job.worker = new Worker(new URL('../worker.js', import.meta.url), { type: 'module' });
-    job.worker.onerror = event => fail(job, event.message || 'Separation worker failed.');
-    job.worker.onmessageerror = () => fail(job, 'Could not read the separation worker response.');
-    job.worker.onmessage = async ({ data }) => {
-      if (task !== job) return;
+    function retryOnWasm(reason) {
+      if (task !== job || job.backend !== 'webgpu-fp32') return;
+      clearTimeout(job.gpuTimer);
+      job.gpuTimer = undefined;
+      clearInterval(job.progressTimer);
+      job.worker.terminate();
+      job.backend = 'wasm';
+      $('backend').value = 'wasm';
+      $('backend-status').textContent = `${reason} Retried this file with WASM.`;
+      status(`${reason} Retrying with WASM…`);
       try {
-        if (data.type !== 'progress') {
-          clearInterval(job.progressTimer);
-          job.progressTimer = undefined;
-        }
-        if (modelLoading.receive(data, job.worker)) return;
-        if (data.type === 'status') status(data.message);
-        if (data.type === 'progress') showProgress(job, data);
-        if (data.type === 'error') fail(job, data.message);
-        if (data.type !== 'result') return;
-        const project = {
-          id: crypto.randomUUID(), name: selected.name, createdAt: Date.now(), backend: job.backend, model: job.model,
-          frames, sampleRate: RATE, duration: frames / RATE,
-          gains: STEMS.map(() => 1), mutes: STEMS.map(() => false), master: 0.9,
-        };
-        busy(true);
-        status('Saving stems…');
-        const { channels } = data;
-        if (channels.length !== STEMS.length * 2 || channels.some(samples => samples.length !== frames)) {
-          throw new Error('Separation returned misaligned stems.');
-        }
-        const buffers = [];
-        const blobs = [];
-        for (let i = 0; i < channels.length; i += 2) {
-          buffers.push(audioBuffer(channels[i], channels[i + 1]));
-          blobs.push(wave(channels[i], channels[i + 1]));
-        }
-        pending = blobs;
-        showProject(project, buffers);
-        $('projects').value = '';
-        await persist();
-        finish();
+        launch();
       } catch (error) {
         fail(job, error?.message ?? String(error));
       }
-    };
-    job.worker.postMessage({ action: 'separate', mode: job.backend, model: job.model, left, right }, [left.buffer, right.buffer]);
+    }
+
+    function launch() {
+      const retryOnGpuFailure = job.model === 'hybrid' && job.backend === 'webgpu-fp32';
+      const worker = job.worker = new Worker(new URL('../worker.js', import.meta.url), { type: 'module' });
+      worker.onerror = event => fail(job, event.message || 'Separation worker failed.');
+      worker.onmessageerror = () => fail(job, 'Could not read the separation worker response.');
+      worker.onmessage = async ({ data }) => {
+        if (task !== job || job.worker !== worker) return;
+        try {
+          if (retryOnGpuFailure && data.gpuPhase) {
+            clearTimeout(job.gpuTimer);
+            job.gpuTimer = undefined;
+            if (data.gpuPhase !== 'idle') {
+              const timeout = data.gpuPhase === 'startup' ? 25_000 : 90_000;
+              job.gpuTimer = setTimeout(() => retryOnWasm('WebGPU stopped responding.'), timeout);
+            }
+          }
+          if (data.type !== 'progress') {
+            clearInterval(job.progressTimer);
+            job.progressTimer = undefined;
+          }
+          if (modelLoading.receive(data, job.worker)) return;
+          if (data.type === 'status') status(data.message);
+          if (data.type === 'progress') showProgress(job, data);
+          if (data.type === 'error') {
+            if (retryOnGpuFailure && job.gpuTimer !== undefined) retryOnWasm(data.message);
+            else fail(job, data.message);
+          }
+          if (data.type !== 'result') return;
+          clearTimeout(job.gpuTimer);
+          const project = {
+            id: crypto.randomUUID(), name: selected.name, createdAt: Date.now(), backend: job.backend, model: job.model,
+            frames, sampleRate: RATE, duration: frames / RATE,
+            gains: STEMS.map(() => 1), mutes: STEMS.map(() => false), master: 0.9,
+          };
+          busy(true);
+          status('Saving stems…');
+          const { channels } = data;
+          if (channels.length !== STEMS.length * 2 || channels.some(samples => samples.length !== frames)) {
+            throw new Error('Separation returned misaligned stems.');
+          }
+          const buffers = [];
+          const blobs = [];
+          for (let i = 0; i < channels.length; i += 2) {
+            buffers.push(audioBuffer(channels[i], channels[i + 1]));
+            blobs.push(wave(channels[i], channels[i + 1]));
+          }
+          pending = blobs;
+          showProject(project, buffers);
+          $('projects').value = '';
+          await persist();
+          finish();
+        } catch (error) {
+          fail(job, error?.message ?? String(error));
+        }
+      };
+      const inputs = retryOnGpuFailure ? [left.slice(), right.slice()] : [left, right];
+      worker.postMessage({ action: 'separate', mode: job.backend, model: job.model,
+        left: inputs[0], right: inputs[1] }, inputs.map(input => input.buffer));
+    }
+    launch();
   } catch (error) {
     fail(job, error?.message ?? String(error));
   }
@@ -280,6 +315,7 @@ function showProgress(job, { fraction, label = 'Separating' }) {
 
 function finish() {
   clearInterval(task?.progressTimer);
+  clearTimeout(task?.gpuTimer);
   task?.worker?.terminate();
   task = undefined;
   busy(false);
