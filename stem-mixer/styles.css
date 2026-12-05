@@ -211,3 +211,8 @@ button:not(:disabled):hover { border-color: #daf69f; }
 .stem > .export-stem { color: #d3ded5; }
 .export-actions { margin-top: .5rem; gap: .45rem .75rem; }
 #export-status { font-size: .82rem; color: #b8c3bb; min-width: 0; overflow-wrap: anywhere; }
+
+/* Download only on a real link gesture, after the file is prepared. */
+#download-ready { display: inline-flex; align-items: center; min-height: 2.25rem; padding: .35rem .65rem; border: 1px solid #daf69f; border-radius: .4rem; background: #daf69f; color: #182118; text-decoration: none; font-weight: 600; }
+#download-ready:hover { background: #e8ffd0; }
+#export-status { flex: 1 1 12rem; }
