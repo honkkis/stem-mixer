@@ -79,8 +79,8 @@ self.onmessage = async ({ data: { mode, model = 'htdemucs', left, right, action,
     postMessage({ type: 'status', message: 'Loading model…' });
     const active = await sessionFor(mode, model);
     if (model !== 'hybrid') postMessage({ type: 'progress', fraction: 0 });
-    const { channels, ...timing } = await run(active, left, right, (fraction, label) => {
-      postMessage({ type: 'progress', fraction, label });
+    const { channels, ...timing } = await run(active, left, right, (fraction, label, gpuPhase) => {
+      postMessage({ type: 'progress', fraction, label, gpuPhase });
     });
     postMessage({ type: 'result', channels, timing }, channels.map(channel => channel.buffer));
   } catch (error) {

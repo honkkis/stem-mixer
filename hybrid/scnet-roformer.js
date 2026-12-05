@@ -11,7 +11,7 @@ const window = Float64Array.from({ length: SIZE }, (_, i) =>
   0.5 * (1 - Math.cos(2 * Math.PI * (i + 1) / (SIZE + 1))));
 
 async function fetchAsset(name) {
-  const response = await fetch(new URL(name, assets));
+  const response = await fetch(new URL(name, assets), { signal: AbortSignal.timeout(30_000) });
   if (!response.ok) throw new Error('SCNet-RoFormer assets missing. Run scripts/prepare_scnet_roformer.py.');
   return response;
 }

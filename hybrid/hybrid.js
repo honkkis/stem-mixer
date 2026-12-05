@@ -32,15 +32,15 @@ export async function separateHybrid({ mode, modelLoading }, left, right, progre
       const loading = modelLoading && {
         ...modelLoading,
         report(detail) {
-          if (detail.phase === 'initialize') progress(start, `Initializing ${label}`);
+          if (detail.phase === 'initialize') progress(start, `Initializing ${label}`, detail.gpuPhase);
           else modelLoading.report(detail);
         },
       };
-      progress(start, `Loading ${label}`);
+      progress(start, `Loading ${label}`, 'idle');
       const active = await openSession(mode, id, loading);
       try {
-        progress(start, label);
-        return await run(active, left, right, fraction => progress(start + 0.5 * fraction, label));
+        progress(start, label, 'inference');
+        return await run(active, left, right, fraction => progress(start + 0.5 * fraction, label, 'inference'));
       } finally {
         await active.session.release();
       }
