@@ -85,17 +85,18 @@ button:not(:disabled):hover { border-color: #daf69f; }
 .loop-controls input { flex: 1; min-width: 3rem; }
 .loop-controls output { min-width: 5.2rem; text-align: right; white-space: nowrap; }
 /* Seven equal-width strips, with proportional fader caps. */
-#channels { display: grid; grid-template-columns: repeat(7, minmax(6rem, 1fr)); gap: .5rem; }
+#channels { display: grid; grid-template-columns: repeat(7, minmax(6rem, 1fr)); gap: .5rem; width: 100%; min-width: 0; max-width: 100%; overflow-x: auto; }
 #stems { display: contents; }
-.stem { min-width: 5rem; gap: .35rem; padding-inline: .85rem; container-type: inline-size; }
+.stem { min-width: 0; grid-template-columns: minmax(0, 1fr); gap: .35rem; padding-inline: .85rem; container-type: inline-size; overflow: hidden; }
 .stem input[type=range] {
   --fader-width: 3rem;
-  --fader-width: min(100cqi, clamp(2rem, 60cqi, 5.5rem));
+  --fader-width: min(60cqi, 5.5rem);
   --fader-fill: 0%;
   --fader-thumb-height: 1.8rem;
   width: 60%;
   width: var(--fader-width);
   max-width: 100%;
+  min-width: 0;
   margin-inline: 0;
   cursor: ns-resize;
   appearance: none;
@@ -110,7 +111,7 @@ button:not(:disabled):hover { border-color: #daf69f; }
 }
 .stem input[type=range]::-webkit-slider-thumb {
   appearance: none; -webkit-appearance: none;
-  width: var(--fader-width); height: var(--fader-thumb-height);
+  width: var(--fader-width); max-width: 100%; height: var(--fader-thumb-height);
   border: 1px solid var(--stem-color, #daf69f);
   border-radius: .25rem;
   background: linear-gradient(to bottom, #52665a 0 43%, var(--stem-color, #daf69f) 43% 57%, #52665a 57%);
@@ -119,7 +120,7 @@ button:not(:disabled):hover { border-color: #daf69f; }
   width: 100%; height: 100%; background: transparent;
 }
 .stem input[type=range]::-moz-range-thumb {
-  width: calc(var(--fader-width) - 2px); height: calc(var(--fader-thumb-height) - 2px);
+  width: calc(var(--fader-width) - 2px); max-width: 100%; height: calc(var(--fader-thumb-height) - 2px);
   border: 1px solid var(--stem-color, #daf69f);
   border-radius: .25rem;
   background: linear-gradient(to bottom, #52665a 0 43%, var(--stem-color, #daf69f) 43% 57%, #52665a 57%);
