@@ -102,7 +102,7 @@ button:not(:disabled):hover { border-color: #daf69f; }
   appearance: none;
   -webkit-appearance: none;
   background:
-    linear-gradient(to top, var(--stem-color, #daf69f) 0 var(--fader-fill), transparent var(--fader-fill) 100%) center / 3px calc(100% - var(--fader-thumb-height)) no-repeat,
+    linear-gradient(to top, var(--stem-color, #daf69f) 0 var(--fader-fill), transparent var(--fader-fill) 100%) center / 6px calc(100% - var(--fader-thumb-height)) no-repeat,
     linear-gradient(#111715, #111715) center / 7px calc(100% - var(--fader-thumb-height)) no-repeat;
   border-radius: .35rem;
 }
