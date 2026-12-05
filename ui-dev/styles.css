@@ -146,3 +146,24 @@ button:not(:disabled):hover { border-color: #daf69f; }
   .stem > label, .stem > output, .stem > span, .stem > button { font-size: .8rem; }
   .stem > button { padding-inline: .2rem; }
 }
+
+/* Keep all six stems and Master visible on portrait phone screens. */
+@media (max-width: 480px) {
+  body { margin: 0; }
+  main { padding-inline: .5rem; }
+  #mixer { min-width: 0; padding-inline: .45rem; }
+  #channels {
+    grid-template-columns: repeat(7, minmax(2.4rem, 1fr));
+    gap: 2px;
+    padding-inline: 0;
+  }
+  .stem { padding-inline: 2px; gap: .3rem; }
+  .stem input[type=range] {
+    --fader-width: min(100cqi, clamp(1rem, 48cqi, 2rem));
+    width: 100%;
+  }
+  .stem > label, .stem > output, .stem > span, .stem > button {
+    font-size: .68rem;
+  }
+  .stem > button { padding-inline: 2px; }
+}
