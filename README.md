@@ -1,5 +1,7 @@
 # HTDemucs 6s WebGPU
 
+[Open the live Stem Mixer](https://honkkis.github.io/stem-mixer/)
+
 A local web app that splits mono or stereo music into drums, bass, other, vocals, guitar, and piano. It plays the resulting stems and exports 44.1 kHz stereo float WAVs. Audio processing runs in a browser worker. Native CPU inference, when installed, runs on the same device through the loopback server.
 
 ## Static browser-weight build
