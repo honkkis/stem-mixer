@@ -91,3 +91,57 @@ export function exportFilename(project, stem = null) {
   }
   return (title.trimEnd() || 'Untitled') + suffix;
 }
+
+// A download-only service worker supplies Content-Disposition and a readable URL.
+// CacheStorage is local to this origin; audio is never uploaded.
+const DOWNLOAD_CACHE = 'stem-mixer-downloads-v1';
+let downloadRegistration;
+
+async function downloadWorker() {
+  if (!navigator.serviceWorker || !globalThis.caches) throw new Error('Local download worker unavailable.');
+  if (!downloadRegistration) {
+    downloadRegistration = (async () => {
+      const scope = new URL('../__download/', import.meta.url);
+      const registration = await navigator.serviceWorker.register(
+        new URL('../download-sw.js', import.meta.url), { scope: scope.href });
+      const deadline = Date.now() + 5000;
+      while (!registration.active || registration.active.state !== 'activated') {
+        if (Date.now() >= deadline) throw new Error('Download worker did not activate.');
+        await new Promise(resolve => setTimeout(resolve, 100));
+      }
+      return scope;
+    })().catch(error => { downloadRegistration = undefined; throw error; });
+  }
+  return downloadRegistration;
+}
+
+export function attachmentHeader(filename) {
+  const ascii = filename.replace(/[^\x20-\x7e]|["\\]/g, '_');
+  const encoded = encodeURIComponent(filename).replace(/['()*]/g, char =>
+    '%' + char.charCodeAt(0).toString(16).toUpperCase());
+  return 'attachment; filename="' + ascii + '"; filename*=UTF-8' + "''" + encoded;
+}
+
+export async function prepareNamedDownload(blob, filename) {
+  const scope = await downloadWorker();
+  const url = new URL(crypto.randomUUID() + '/' + encodeURIComponent(filename), scope).href;
+  const cache = await caches.open(DOWNLOAD_CACHE);
+  const now = Date.now();
+  // Remove abandoned files on the next export, without scanning or loading their bodies.
+  for (const request of await cache.keys()) {
+    const saved = await cache.match(request);
+    if (saved && Number(saved.headers.get('X-Download-Expires')) < now) await cache.delete(request);
+  }
+  await cache.put(url, new Response(blob, {headers: {
+    'Content-Type': 'application/octet-stream',
+    'Content-Disposition': attachmentHeader(filename),
+    'Content-Length': String(blob.size),
+    'Cache-Control': 'no-store',
+    'X-Download-Expires': String(now + 60 * 60_000),
+  }}));
+  return url;
+}
+
+export async function releaseNamedDownload(url) {
+  if (globalThis.caches) await (await caches.open(DOWNLOAD_CACHE)).delete(url);
+}
