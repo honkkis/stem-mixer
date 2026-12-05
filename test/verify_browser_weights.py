@@ -3,6 +3,7 @@ import argparse
 from array import array
 from contextlib import contextmanager
 from functools import partial
+from http.cookies import SimpleCookie
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import math
 import os
@@ -19,6 +20,15 @@ CHECKPOINT = "https://huggingface.co/adefossez/HTDemucs-6s/resolve/"
 
 
 class Handler(SimpleHTTPRequestHandler):
+    def send_head(self):
+        if urlsplit(self.path).path.startswith("/assembled/models/browser/"):
+            cookies = SimpleCookie(self.headers.get("Cookie", ""))
+            session = cookies.get("preview_session")
+            if session is None or session.value != "test":
+                self.send_error(401, "Preview authentication required")
+                return None
+        return super().send_head()
+
     def translate_path(self, path):
         parts = urlsplit(path).path.split("/", 2)
         if parts[1:] == ["assembled", "test/checkpoint_cache_browser.mjs"]:
@@ -121,6 +131,9 @@ def main():
             chromium_args.extend([f"--proxy-server={args.proxy}", "--proxy-bypass-list=127.0.0.1;localhost"])
         browser = playwright.chromium.launch(executable_path=args.browser, args=chromium_args)
         page = browser.new_page(ignore_https_errors=args.ignore_https_errors)
+        page.context.add_cookies([{
+            "name": "preview_session", "value": "test", "url": origin, "httpOnly": True,
+        }])
         page.goto(origin + "/assembled/")
         if args.skip_if_no_hardware and args.mode == "webgpu-fp32" and not page.evaluate(
             """async () => {
@@ -138,6 +151,9 @@ def main():
           return (await verifyCache()).attempts === 2;
         }""")
         print("Checkpoint cache passed concurrent reuse, size and digest validation, cancellation and local import.", flush=True)
+        assert page.evaluate("""async () =>
+          (await fetch('./models/browser/weights.json', { credentials: 'omit' })).status === 401
+        """), "The test server must require a session for model assets."
         requests = []
         page.on("request", lambda request: requests.append((request.method, request.url)))
         assembled = separate(page, origin + "/assembled/", args.mode, audio)
@@ -148,7 +164,8 @@ def main():
             url.endswith(("/graph.onnx.gz", "/weights.json"))
             for _, url in requests if url.startswith(origin + "/assembled/models/")
         ), requests
-        print(f"Downloaded the pinned Hugging Face checkpoint and separated six stems ({args.mode}).", flush=True)
+        print(f"Loaded authenticated graph assets, downloaded the pinned checkpoint, "
+              f"and separated six stems ({args.mode}).", flush=True)
         requests.clear()
         warm = separate(page, origin + "/assembled/", args.mode, audio)
         assert assembled == warm and not any(url.startswith(CHECKPOINT) for _, url in requests)

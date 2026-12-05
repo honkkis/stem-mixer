@@ -119,7 +119,7 @@ export async function reconstructModel(manifest, options = {}) {
 export async function loadBrowserModel(options = {}) {
   const assets = new URL('./models/browser/', import.meta.url);
   async function get(name) {
-    const response = await fetch(new URL(name, assets), { credentials: 'omit', signal: options.signal });
+    const response = await fetch(new URL(name, assets), { credentials: 'same-origin', signal: options.signal });
     if (!response.ok) throw new Error(`Model assets unavailable (HTTP ${response.status}).`);
     return response;
   }
