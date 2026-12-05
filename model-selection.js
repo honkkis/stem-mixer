@@ -10,6 +10,53 @@ export function modelFileLabel(filename, model = 'htdemucs') {
   return name ? `${filename} [${name}]` : filename;
 }
 
+const modelLicenses = {
+  htdemucs: {
+    text: 'HTDemucs: MIT code; weights provided for scientific purposes only.',
+    links: [
+      ['Code license', 'https://github.com/facebookresearch/demucs/blob/main/LICENSE'],
+      ['Weight usage terms', 'https://github.com/facebookresearch/demucs/issues/327']
+    ]
+  },
+  mega53: {
+    text: 'Mega 53: MIT weights. The author does not own all training-audio copyrights.',
+    links: [
+      ['Weight license / training data', 'https://github.com/ZFTurbo/Music-Source-Separation-Training/issues/245'],
+      ['MIT license', 'https://github.com/ZFTurbo/Music-Source-Separation-Training/blob/main/LICENSE']
+    ]
+  },
+  hybrid: {
+    text: 'SCNet-RoFormer: MIT release. Mega 53: MIT weights. Training audio has separate rights and usage terms.',
+    links: [
+      ['SCNet license', 'https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/tag/v1.0.24'],
+      ['Mega 53 license / training data', 'https://github.com/ZFTurbo/Music-Source-Separation-Training/issues/245'],
+      ['MIT license', 'https://github.com/ZFTurbo/Music-Source-Separation-Training/blob/main/LICENSE']
+    ]
+  }
+};
+
+function appendModelLicense(status, model) {
+  const license = modelLicenses[model];
+  if (!license) return;
+  if (status.textContent) status.append(document.createElement('br'));
+  const label = document.createElement('strong');
+  label.textContent = 'License: ';
+  status.append(label, license.text, ' ');
+  for (const [index, [title, url]] of license.links.entries()) {
+    if (index) status.append(' · ');
+    const link = document.createElement('a');
+    link.href = url;
+    link.textContent = title;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    status.append(link);
+  }
+  status.append(document.createElement('br'));
+  const warning = document.createElement('strong');
+  warning.textContent = 'This UI is intended for scientific purposes only.';
+  status.append(warning);
+}
+
 export async function setupModel(select, backend, status, { remember = false, defaultModel = 'htdemucs' } = {}) {
   const variant = hybridDefault ? 'hybrid' : mega53Default ? 'mega53' : null;
   const preferred = variant ? `stem-separation:${variant}:model` : 'stem-separation:model';
@@ -34,13 +81,11 @@ export async function setupModel(select, backend, status, { remember = false, de
     mega.hidden = !(hybridAvailable || mega53Default);
     hybrid.hidden = !hybridAvailable;
   }
-  const downloadMB = remoteMega ? Math.round(Object.values(megaManifest.checkpoints)
-    .reduce((sum, source) => sum + source.bytes, 0) / 1e6) : 180;
 
   const scnetSource = scnet?.checkpoints?.scnet;
   const hybridDownloadNote = scnetSource?.downloadUrl
-    ? ' The SCNet checkpoint downloads through GH-Proxy on first use.'
-    : scnetSource?.localOnly ? ' On first use, download and import the SCNet checkpoint when prompted.' : '';
+    ? ' SCNet downloads via GH-Proxy.'
+    : scnetSource?.localOnly ? ' Import the SCNet checkpoint when prompted.' : '';
 
   function update(event) {
     const isMega = select.value !== 'htdemucs';
@@ -63,11 +108,18 @@ export async function setupModel(select, backend, status, { remember = false, de
       defaults.delete(backend);
     }
     status.textContent = select.value === 'hybrid'
-      ? 'SCNet-RoFormer separates vocals, bass and drums. Mega 53 separates guitar and piano. Other is the mixture residual.' +
+      ? 'SCNet: vocals, bass, drums. Mega 53: guitar, piano. Other: residual.' +
         hybridDownloadNote
       : select.value === 'mega53'
-        ? `Mega 53 downloads about ${downloadMB} MB on first use and assigns the mixture residual to Other.`
+        ? 'Five estimated stems; Other: residual.'
         : (!remoteOnly && (mega.disabled || hybrid.disabled)) ? 'Build optional model assets to enable additional separators.' : '';
+    const licenseNotice = document.getElementById('model-license');
+    if (licenseNotice) {
+      licenseNotice.replaceChildren();
+      appendModelLicense(licenseNotice, select.value);
+    } else {
+      appendModelLicense(status, select.value);
+    }
     if (remember && event) {
       try { localStorage.setItem(preferred, select.value); } catch { /* Optional preference. */ }
     }

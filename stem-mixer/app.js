@@ -4,7 +4,7 @@ import { COLORS, Waveforms } from './waveform.js';
 import { Mixer } from './mixer.js';
 import { deleteProject, getProject, listProjects, saveProject, saveSettings } from './projects.js';
 
-import { modelFileLabel, modelLoadControls, setupModel } from '../model-selection.js';
+import { modelFileLabel, modelLoadControls, setupModel } from '../model-selection.js?v=ui-19';
 import { browserWeights, hybridDefault, mega53Default } from '../model-source.js';
 
 const $ = id => document.getElementById(id);
@@ -65,7 +65,13 @@ function settingsChanged() {
 function renderTransport() {
   cancelAnimationFrame(animation);
   if (!mixer) return;
-  $('play').textContent = mixer.playing ? 'Pause' : 'Play';
+  const play = $('play');
+  const action = mixer.playing ? 'Pause' : 'Play';
+  play.dataset.playing = String(mixer.playing);
+  if (play.getAttribute('aria-label') !== action) {
+    play.setAttribute('aria-label', action);
+    play.title = action;
+  }
   const position = mixer.position;
   $('seek').value = position;
   $('playhead').style.left = `${100 * position / mixer.duration}%`;
@@ -97,7 +103,7 @@ function showProject(project, buffers) {
   $('details').textContent = `${(project.frames / RATE).toFixed(1)} s · ${project.backend}`;
   $('seek').max = mixer.duration;
   $('master').value = project.master;
-  showGain($('master-value'), project.master);
+  showGain($('master-value'), project.master, $('master'));
   renderLoop();
   $('stems').replaceChildren(...STEMS.map((stem, i) => {
     const row = document.createElement('div');
@@ -119,10 +125,10 @@ function showProject(project, buffers) {
     };
     const value = document.createElement('output');
     value.setAttribute('for', id);
-    showGain(value, project.gains[i]);
+    showGain(value, project.gains[i], slider);
     slider.oninput = () => {
       project.gains[i] = Number(slider.value);
-      showGain(value, project.gains[i]);
+      showGain(value, project.gains[i], slider);
       adjust();
     };
     mute.onclick = () => {
@@ -132,6 +138,7 @@ function showProject(project, buffers) {
       waveforms.draw();
     };
     row.append(label, slider, value, mute);
+    wrapFader(slider);
     return row;
   }));
   $('legend').replaceChildren(...STEMS.map((stem, i) => {
@@ -328,8 +335,63 @@ function fail(job, message) {
   $('retry').hidden = false;
 }
 
-function showGain(output, value) {
+// Keep native keyboard/mouse range behavior, but own touch drags explicitly.
+function wrapFader(slider) {
+  const zone = document.createElement('div');
+  zone.className = 'fader-touch-zone';
+  slider.replaceWith(zone);
+  zone.append(slider);
+  let finger = null;
+  let offset = 0;
+  let geometry;
+  const prevent = event => { if (event.cancelable) event.preventDefault(); };
+  function update(touch) {
+    const fraction = Math.max(0, Math.min(1, (geometry.bottom - touch.clientY + offset) / geometry.travel));
+    const min = Number(slider.min);
+    const max = Number(slider.max);
+    const previous = slider.value;
+    slider.value = min + fraction * (max - min);
+    if (slider.value !== previous) slider.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+  zone.addEventListener('touchstart', event => {
+    if (slider.disabled || slider.closest('[inert]')) return;
+    prevent(event);
+    if (finger !== null) return;
+    const touch = event.changedTouches[0];
+    const rect = slider.getBoundingClientRect();
+    const style = getComputedStyle(slider);
+    const thumbRem = parseFloat(style.getPropertyValue('--fader-thumb-height')) || 1.35;
+    const rootFont = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    const half = thumbRem * rootFont / 2;
+    geometry = { bottom: rect.bottom - half, travel: Math.max(1, rect.height - 2 * half) };
+    const fraction = (Number(slider.value) - Number(slider.min)) / (Number(slider.max) - Number(slider.min));
+    const center = geometry.bottom - fraction * geometry.travel;
+    offset = Math.abs(touch.clientY - center) <= half ? touch.clientY - center : 0;
+    finger = touch.identifier;
+    update(touch);
+  }, { passive: false });
+  zone.addEventListener('touchmove', event => {
+    if (finger === null) return;
+    prevent(event);
+    const touch = Array.from(event.changedTouches).find(t => t.identifier === finger);
+    if (touch) update(touch);
+  }, { passive: false });
+  function finishTouch(event) {
+    if (finger === null) return;
+    const touch = Array.from(event.changedTouches).find(t => t.identifier === finger);
+    if (!touch) return;
+    prevent(event);
+    if (event.type === 'touchend') update(touch);
+    finger = null;
+    slider.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  zone.addEventListener('touchend', finishTouch, { passive: false });
+  zone.addEventListener('touchcancel', finishTouch, { passive: false });
+}
+
+function showGain(output, value, slider) {
   output.textContent = `${Math.round(value * 100)}%`;
+  slider.style.setProperty('--fader-fill', `${Math.max(0, Math.min(1, value)) * 100}%`);
 }
 
 function renderLoop(preview) {
@@ -463,10 +525,11 @@ $('seek').oninput = () => {
   mixer.seek(Number($('seek').value));
   renderTransport();
 };
+wrapFader($('master'));
 $('master').oninput = () => {
   current.master = Number($('master').value);
   mixer.setMaster(current.master);
-  showGain($('master-value'), current.master);
+  showGain($('master-value'), current.master, $('master'));
   settingsChanged();
 };
 $('projects').onchange = () => openProject($('projects').value);
@@ -507,7 +570,6 @@ async function initialize() {
       navigator.gpu?.requestAdapter().catch(() => null),
     ]);
     if (browserWeights) {
-      $('weights-note').hidden = mega53Default || hybridDefault;
       $('backend').querySelector('[value=native]').remove();
     }
     if (native) {
