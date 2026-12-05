@@ -45,7 +45,7 @@ export async function openSession(mode, modelId = 'htdemucs', modelLoading) {
   let graph, externalData;
   if (mega) {
     const { loadMega53 } = await import('./mega53.js');
-    ({ graph, externalData } = await loadMega53(modelId));
+    ({ graph, externalData } = await loadMega53(modelId, modelLoading));
   } else if (modelId === 'scnet-roformer') {
     const { loadSCNet } = await import('./scnet-roformer.js');
     ({ graph, externalData } = await loadSCNet());

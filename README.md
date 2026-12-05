@@ -1,6 +1,7 @@
 # HTDemucs 6s WebGPU
 
-[Open the live Stem Mixer](https://honkkis.github.io/stem-mixer/)
+[Open the live Stem Mixer](https://honkkis.github.io/stem-mixer/) ·
+[Open the Mega 53 mixer](https://honkkis.github.io/stem-mixer/mega53/)
 
 A local web app that splits mono or stereo music into drums, bass, other, vocals, guitar, and piano. It plays the resulting stems and exports 44.1 kHz stereo float WAVs. Audio processing runs in a browser worker. Native CPU inference, when installed, runs on the same device through the loopback server.
 
@@ -53,6 +54,24 @@ end-user inference remains unresolved. Publishing this source code does not gran
 
 ## Mega 53 six-stem model
 
+The [Mega 53 mixer](https://honkkis.github.io/stem-mixer/mega53/) selects Mega 53 on
+first visit. HTDemucs remains available in the model selector. On first separation,
+the browser downloads about 388 MB across five pinned upstream checkpoints, verifies
+each SHA-256, and reconstructs and verifies the FP32 weights before inference. The
+original checkpoints are cached in the browser. The Pages build contains the graph
+template and tensor mapping, and uses the same local-only audio pipeline.
+
+To build this variant after generating the HTDemucs browser files:
+
+```sh
+python -m pip install -r requirements-mega53.txt
+python scripts/prepare_mega53.py --remote
+python test/verify_remote_tensors.py --mega53
+python scripts/build_static.py --remote-only --mega53-default
+python scripts/build_static.py --verify-remote --mega53-default
+```
+
+
 Choose **Mega 53 · six stems** in the separator or below the mixer’s MP3 drop area.
 The drums, bass, vocal, guitar, and piano heads run after one shared band-split
 and Transformer pass. Other is the input mixture minus those five stems.
@@ -63,8 +82,8 @@ STFT, complex masks, inverse STFT, and overlap-add outside ONNX.
 The export uses 131,072 samples per window at 44.1 kHz (about 2.97 s),
 with 50% overlap. This is shorter than the inference windows in the upstream
 configuration. Separation quality at this context still needs a listening comparison.
-The browser fetches about 180 MB of Mega 53 graph and weights from the static host
-when first selected for separation. HTDemucs fetches its own checkpoint from Hugging Face.
+In a plain static build with packed assets, the browser fetches about 180 MB
+of Mega 53 graph and weights from the app host when first selected for separation. HTDemucs fetches its own checkpoint from Hugging Face.
 
 Build the Mega 53 assets in the Python/PyTorch environment described below:
 

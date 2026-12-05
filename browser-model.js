@@ -1,4 +1,5 @@
 import { digest, loadCheckpoint } from './checkpoint-cache.js';
+import { readPyTorchCheckpoint } from './checkpoint-pytorch.js';
 
 export { digest };
 
@@ -10,7 +11,7 @@ export const half = Float32Array.from({ length: 65536 }, (_, word) => {
   return exp ? sign * (1024 + fraction) * 2 ** (exp - 25) : sign * fraction * 2 ** -24;
 });
 
-const MAX_ELEMENTS = 64 * 1024 ** 2;
+const MAX_ELEMENTS = 128 * 1024 ** 2;
 const littleEndian = new Uint8Array(Uint16Array.of(1).buffer)[0] === 1;
 const integer = (value, max) => Number.isSafeInteger(value) && value >= 0 && value <= max;
 
@@ -95,9 +96,17 @@ export async function reconstructModel(manifest, options = {}) {
       label: 'HTDemucs 6s', filename: '5c90dfd2.safetensors',
     } };
   }
-  if (manifest.format !== 'safetensors-v1') throw new Error('Unsupported checkpoint format.');
+  const pytorch = manifest.format === 'pytorch-zip-v1';
+  if (!pytorch && manifest.format !== 'safetensors-v1') throw new Error('Unsupported checkpoint format.');
+  const sources = pytorch ? Object.entries(manifest.checkpoints ?? {}) : [['htdemucs', manifest.checkpoint]];
+  if (!sources.length || sources.length > 5) throw new Error('Invalid checkpoint source list.');
+  const plans = new Map(sources.map(([id]) => [id, []]));
   let offset = 0;
   for (const recipe of manifest.tensors) {
+    const id = pytorch ? recipe.source : 'htdemucs';
+    const list = plans.get(id);
+    if (!list) throw new Error('Unknown source in checkpoint mapping.');
+    list.push({ recipe, offset });
     const repeat = recipe.repeat ?? 1;
     if (!integer(repeat, MAX_ELEMENTS) || !repeat) throw new Error('Invalid checkpoint repetition.');
     offset += elements(recipe.shape) * repeat;
@@ -105,25 +114,31 @@ export async function reconstructModel(manifest, options = {}) {
   }
   if (offset !== manifest.externalBytes / 4) throw new Error('Incomplete checkpoint mapping.');
   const output = new Float32Array(offset);
-  const checkpoint = await loadCheckpoint(manifest.checkpoint, options);
-  options.report?.({ message: 'Reconstructing HTDemucs 6s…' });
-  const state = readSafetensors(checkpoint);
-  offset = 0;
-  for (const recipe of manifest.tensors) {
-    offset += copyTensor(state.get(recipe.name), output, offset, recipe);
+  for (const [id, source] of sources) {
+    const buffer = await loadCheckpoint(source, options);
+    options.report?.({ message: `Reconstructing from ${source.label}…` });
+    const state = pytorch ? readPyTorchCheckpoint(buffer) : readSafetensors(buffer);
+    for (const { recipe, offset: first } of plans.get(id)) {
+      const view = state.get(recipe.name);
+      if (pytorch && (!view || view.shape.length !== recipe.shape.length ||
+          view.shape.some((dim, i) => dim !== recipe.shape[i]))) {
+        throw new Error(`Unexpected PyTorch tensor shape for ${recipe.name}.`);
+      }
+      copyTensor(view, output, first, recipe);
+    }
   }
   if (await digest(output) !== manifest.externalSha256) throw new Error('Assembled FP32 model checksum mismatch.');
   return [{ path: manifest.external, data: new Uint8Array(output.buffer) }];
 }
 
-export async function loadBrowserModel(options = {}) {
-  const assets = new URL('./models/browser/', import.meta.url);
+export async function loadBrowserModel(options = {}, { id = 'browser', manifest } = {}) {
+  const assets = new URL(`./models/${id}/`, import.meta.url);
   async function get(name) {
     const response = await fetch(new URL(name, assets), { credentials: 'same-origin', signal: options.signal });
     if (!response.ok) throw new Error(`Model assets unavailable (HTTP ${response.status}).`);
     return response;
   }
-  const manifest = await get('weights.json').then(response => response.json());
+  manifest ??= await get('weights.json').then(response => response.json());
   if (manifest.format && !/^[a-f0-9]{64}$/.test(manifest.graphSha256)) {
     throw new Error('Invalid model graph checksum.');
   }

@@ -10,7 +10,7 @@ ORT = ROOT / "node_modules/onnxruntime-web/dist"
 FILES = [
     "README.md", "requirements-native.txt", "benchmarks/work-mode-wasm.json", "benchmarks/native-parity.json", "LICENSE", "LICENSE-Demucs", "server.py", "index.html", "style.css",
     "app.js", "audio.js", "dsp.js", "inference.js", "worker.js", "model-source.js", "model-selection.js", "mega53.js", "scnet-roformer.js", "hybrid.js", "browser-model.js",
-    "checkpoint-cache.js",
+    "checkpoint-cache.js", "checkpoint-pytorch.js",
     "models/htdemucs-fp32.onnx", "models/htdemucs-fp16.onnx",
     "node_modules/fft.js/lib/fft.js",
     "stem-mixer/index.html",

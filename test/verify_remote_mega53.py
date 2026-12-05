@@ -1,0 +1,88 @@
+"""Verify Mega 53 is the default and reconstructs six stems in the published mixer."""
+import argparse
+from contextlib import nullcontext
+import os
+from pathlib import Path
+import subprocess
+from tempfile import TemporaryDirectory
+
+from playwright.sync_api import expect, sync_playwright
+
+from verify_browser_weights import make_audio, site
+
+CHECKPOINT_HOST = "https://huggingface.co/noblebarkrr/BS-Roformer-MVSep-Mega-53-stems/resolve/"
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--url", help="Test a deployed mixer instead of dist")
+    parser.add_argument("--browser")
+    parser.add_argument("--mode", default="wasm", choices=("wasm", "webgpu-fp32"))
+    parser.add_argument("--ignore-https-errors", action="store_true")
+    args = parser.parse_args()
+    hosting = nullcontext(args.url.rstrip("/")) if args.url else site()
+    with TemporaryDirectory() as directory, hosting as origin, sync_playwright() as playwright:
+        clip = Path(directory) / "fixture.wav"
+        audio = clip.with_suffix(".mp3")
+        make_audio(clip)
+        subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", clip, audio], check=True)
+
+        proxy = os.environ.get("HTTPS_PROXY")
+        launch = [f"--proxy-server={proxy}", "--proxy-bypass-list=127.0.0.1;localhost"] if proxy else []
+        browser = playwright.chromium.launch(executable_path=args.browser, args=launch)
+        page = browser.new_page(ignore_https_errors=args.ignore_https_errors)
+        # A previous visit to the HTDemucs page may have stored this preference.
+        page.add_init_script("localStorage.setItem('stem-separation:model', 'htdemucs');")
+        requests = []
+        page.on("request", lambda request: requests.append((request.method, request.url)))
+        page.goto(origin + "/")
+        selector = page.locator("#separation-model")
+        expect(selector).to_be_enabled()
+        expect(selector).to_have_value("mega53")
+        print("Mega 53 is selected even with an existing HTDemucs preference.", flush=True)
+
+        page.get_by_role("button", name="Settings").click()
+        page.locator("#backend").select_option(args.mode)
+        page.keyboard.press("Escape")
+        page.locator("#file").set_input_files(audio)
+        expect(page.locator("#cancel")).to_be_hidden(timeout=360_000)
+        assert page.locator("#stems .stem").count() == 6, page.locator("#status").inner_text()
+        result = page.evaluate("""async input => {
+          const [{ listProjects, getProject }, { decode }] = await Promise.all([
+            import('./stem-mixer/projects.js'), import('./audio.js'),
+          ]);
+          const [latest] = await listProjects();
+          const { project, blobs } = await getProject(latest.id);
+          const mix = await decode(new Blob([Uint8Array.from(input)]));
+          const stems = await Promise.all(blobs.map(async blob => new Float32Array(await blob.arrayBuffer(), 44)));
+          let peak = 0;
+          for (let side = 0; side < 2; side++) {
+            for (let i = 0; i < mix[side].length; i++) {
+              const sum = stems.reduce((value, stem) => value + stem[2 * i + side], 0);
+              peak = Math.max(peak, Math.abs(mix[side][i] - sum));
+            }
+          }
+          return { model: project.model, count: stems.length, peak, valid: stems.every(
+            stem => stem.length === mix[0].length * 2 && stem.every(Number.isFinite) &&
+              stem.some(sample => sample !== 0)) };
+        }""", list(audio.read_bytes()))
+        assert result["model"] == "mega53" and result["count"] == 6 and result["valid"]
+        assert result["peak"] < 1e-6, result
+        downloads = [url for _, url in requests if url.startswith(CHECKPOINT_HOST)]
+        assert len(downloads) == len(set(downloads)) == 5, downloads
+        assert all(method == "GET" and "/native/" not in url for method, url in requests)
+        hosted = [url for _, url in requests if url.startswith(origin + "/models/")]
+        assert all(url.endswith(("/graph.onnx.gz", "/weights.json")) for url in hosted), hosted
+        print(f"Downloaded five upstream checkpoints and saved six {args.mode} stems. "
+              f"Peak mixture error: {result['peak']:.2g}.", flush=True)
+
+        selector.select_option("htdemucs")
+        page.reload()
+        expect(selector).to_be_enabled()
+        expect(selector).to_have_value("htdemucs")
+        expect(page.locator("#stems .stem")).to_have_count(6)
+        browser.close()
+
+
+if __name__ == "__main__":
+    main()

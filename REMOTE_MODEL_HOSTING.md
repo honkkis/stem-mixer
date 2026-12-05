@@ -50,6 +50,8 @@ verified manual import if the download fails. The pilot has an independent byte-
 check and a Chromium parity test under a project subdirectory. Build with
 `python scripts/build_static.py --remote-only` after preparing the reference and browser graph.
 
-Remote Mega 53 and SCNet reconstruction are outside this pilot. The public HTDemucs pilot
+The separate Mega 53 Pages build reconstructs the five-head model from the pinned upstream
+checkpoints and selects it by default. The original HTDemucs page remains available. Remote
+SCNet reconstruction is outside these builds. The public HTDemucs pilot
 is intended for scientific purposes only. Both entry pages state the scope, link to the
 maintainer’s weight usage terms, and ask users to follow each model’s license and usage terms.

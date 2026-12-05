@@ -1,16 +1,17 @@
-name: Verify the remote HTDemucs pilot
+name: Verify remote model hosting
 
 on:
   push:
     branches:
       - codex/remote-model-hosting
+      - codex/mega53
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: remote-htdemucs-${{ github.ref }}
+  group: remote-model-hosting-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -31,6 +32,7 @@ jobs:
             requirements.txt
             requirements-browser.txt
             requirements-test.txt
+            requirements-mega53.txt
       - run: |
           npm ci
           python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.7.1 torchaudio==2.7.1
@@ -40,15 +42,31 @@ jobs:
           python scripts/prepare.py --fp32-only
           python scripts/browser_model.py
           python test/verify_remote_tensors.py
-          python scripts/build_static.py --remote-only
-          python scripts/build_static.py --verify-remote
         env:
           OMP_NUM_THREADS: '4'
+      - if: github.ref_name == 'codex/mega53'
+        run: |
+          python -m pip install -r requirements-mega53.txt
+          if ! command -v ffmpeg; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
+          node --test test/checkpoint_parser.mjs
+          python scripts/prepare_mega53.py --remote
+          python test/verify_remote_tensors.py --mega53
+          python scripts/build_static.py --remote-only --mega53-default
+          python scripts/build_static.py --verify-remote --mega53-default
+      - if: github.ref_name != 'codex/mega53'
+        run: |
+          python scripts/build_static.py --remote-only
+          python scripts/build_static.py --verify-remote
       - run: python test/verify_browser_weights.py
+      - if: github.ref_name == 'codex/mega53'
+        run: python test/verify_remote_mega53.py
       - run: python test/verify_browser_weights.py --mode webgpu-fp32 --skip-if-no-hardware
       - uses: actions/upload-artifact@v4
         with:
-          name: remote-htdemucs-static
+          name: remote-mixer-static
           path: dist/
           include-hidden-files: true
           if-no-files-found: error

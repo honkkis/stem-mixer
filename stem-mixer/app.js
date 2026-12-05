@@ -5,7 +5,7 @@ import { Mixer } from './mixer.js';
 import { deleteProject, getProject, listProjects, saveProject, saveSettings } from './projects.js';
 
 import { modelFileLabel, modelLoadControls, setupModel } from '../model-selection.js';
-import { browserWeights } from '../model-source.js';
+import { browserWeights, mega53Default } from '../model-source.js';
 
 const $ = id => document.getElementById(id);
 const status = message => { $('status').textContent = message; };
@@ -455,7 +455,7 @@ async function initialize() {
       navigator.gpu?.requestAdapter().catch(() => null),
     ]);
     if (browserWeights) {
-      $('weights-note').hidden = false;
+      $('weights-note').hidden = mega53Default;
       $('backend').querySelector('[value=native]').remove();
     }
     if (native) {

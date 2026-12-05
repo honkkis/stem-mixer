@@ -1,12 +1,15 @@
-"""Audit inline ONNX tensors and write a verified static graph template."""
+"""Map packed ONNX weights back to the original pinned FP16 checkpoints."""
 import gzip
 import hashlib
+from itertools import permutations
 import json
 
+import numpy as np
 import onnx
 from onnx import numpy_helper
 
 EXTERNAL = "checkpoint.bin"
+FLOAT = onnx.TensorProto.FLOAT
 
 
 def digest(data):
@@ -47,6 +50,35 @@ def inline_tensors(model):
     yield from attribute_tensors(model)
 
 
+def packed_values(array):
+    half = array.astype("<f2")
+    if not np.isfinite(half).all():
+        raise ValueError("FP16 storage overflow.")
+    return half.astype("<f4")
+
+
+def match_sources(sources, needed):
+    matches = {}
+    sizes = {size for _, size, _ in needed}
+    for source_id, state, prefix in sources:
+        for name, value in state.items():
+            if prefix is not None and name.startswith("mask_estimators.") != prefix:
+                continue
+            source = value.detach().cpu().numpy()
+            if source.dtype != np.float16 or source.size not in sizes:
+                continue
+            identity = tuple(range(source.ndim))
+            for axes in permutations(identity):
+                transposed = source.transpose(axes)
+                candidate = key(transposed)
+                if candidate in needed:
+                    recipe = {"source": source_id, "name": name, "shape": list(source.shape)}
+                    if axes != identity:
+                        recipe["axes"] = list(axes)
+                    matches.setdefault(candidate, recipe)
+    return matches
+
+
 def audit_fixed(model, proof):
     fixed = {tuple_key(tensor) for tensor in inline_tensors(proof)}
     for tensor in inline_tensors(model):
@@ -73,3 +105,39 @@ def write_template(model, target, manifest):
         "graphSha256": manifest["graphSha256"],
         "inline": [fingerprint(tensor) for tensor in inline_tensors(model)],
     }, separators=(",", ":")) + "\n")
+
+
+def extract(graph, proof, sources, checkpoints, target):
+    """Externalize learned tensors, preserving the existing packed FP16 rounding."""
+    initializers = {key(numpy_helper.to_array(t).astype("<f2")) for t in graph.graph.initializer
+                    if t.data_type == FLOAT}
+    matches = match_sources(sources, initializers)
+    fixed = {tuple_key(tensor) for tensor in inline_tensors(proof)}
+    entries = []
+    offset = 0
+    external = hashlib.sha256()
+    for tensor in graph.graph.initializer:
+        array = numpy_helper.to_array(tensor)
+        recipe = matches.get(key(array.astype("<f2"))) if tensor.data_type == FLOAT else None
+        if recipe is not None:
+            data = packed_values(array).tobytes()
+            external.update(data)
+            onnx.external_data_helper.set_external_data(tensor, EXTERNAL, offset, len(data))
+            tensor.ClearField("raw_data")
+            entries.append({**recipe, "initializer": tensor.name})
+            offset += len(data)
+        elif (tuple(array.shape), key(array)) in fixed:
+            if tensor.data_type == FLOAT:
+                tensor.CopyFrom(numpy_helper.from_array(packed_values(array), tensor.name))
+        else:
+            raise ValueError(f"Unmapped initializer {tensor.name}: {array.shape} {array.dtype}")
+    for tensor in attribute_tensors(graph):
+        if tuple_key(tensor) not in fixed:
+            raise ValueError(f"Unmapped checkpoint-dependent ONNX node constant: {tensor.name} {list(tensor.dims)}")
+    if not entries:
+        raise ValueError("No checkpoint tensors found.")
+    write_template(graph, target, {
+        "format": "pytorch-zip-v1", "checkpoints": checkpoints,
+        "external": EXTERNAL, "externalBytes": offset, "externalSha256": external.hexdigest(),
+        "tensors": entries,
+    })

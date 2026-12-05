@@ -1,5 +1,5 @@
 import { clearCheckpointCache } from './checkpoint-cache.js';
-import { remoteOnly } from './model-source.js';
+import { mega53Default, remoteOnly } from './model-source.js';
 
 const defaults = new WeakMap();
 
@@ -11,22 +11,27 @@ export function modelFileLabel(filename, model = 'htdemucs') {
 }
 
 export async function setupModel(select, backend, status, { remember = false, defaultModel = 'htdemucs' } = {}) {
-  const preferred = 'stem-separation:model';
+  const preferred = mega53Default ? 'stem-separation:mega53:model' : 'stem-separation:model';
+  if (mega53Default) defaultModel = 'mega53';
   const mega = select.querySelector('[value="mega53"]');
   const hybrid = select.querySelector('[value="hybrid"]');
-  async function available(id) {
+  async function manifestFor(id) {
     const response = await fetch(new URL(`./models/${id}/weights.json`, import.meta.url)).catch(() => null);
-    const manifest = response?.ok ? await response.json().catch(() => null) : null;
-    return Boolean(manifest?.files?.length);
+    return response?.ok ? await response.json().catch(() => null) : null;
   }
-  const [hasMega, hasGP, hasSC] = remoteOnly ? [] :
-    await Promise.all(['mega53', 'mega53-gp', 'scnet-roformer'].map(available));
-  mega.disabled = !hasMega;
-  hybrid.disabled = !(hasGP && hasSC);
+
+  const modelIds = remoteOnly ? (mega53Default ? ['mega53'] : []) : ['mega53', 'mega53-gp', 'scnet-roformer'];
+  const [megaManifest, guitarPiano, scnet] = await Promise.all(modelIds.map(manifestFor));
+  const remoteMega = megaManifest?.format === 'pytorch-zip-v1' && megaManifest.tensors?.length &&
+    Object.keys(megaManifest.checkpoints ?? {}).length === 5;
+  mega.disabled = !(megaManifest?.files?.length || remoteMega);
+  hybrid.disabled = !(guitarPiano?.files?.length && scnet?.files?.length);
   if (remoteOnly) {
-    mega.hidden = true;
+    mega.hidden = !mega53Default;
     hybrid.hidden = true;
   }
+  const downloadMB = remoteMega ? Math.round(Object.values(megaManifest.checkpoints)
+    .reduce((sum, source) => sum + source.bytes, 0) / 1e6) : 180;
 
   function update(event) {
     const isMega = select.value !== 'htdemucs';
@@ -51,7 +56,7 @@ export async function setupModel(select, backend, status, { remember = false, de
     status.textContent = select.value === 'hybrid'
       ? 'SCNet-RoFormer separates vocals, bass and drums; Mega 53 separates guitar and piano. Other is the mixture residual.'
       : select.value === 'mega53'
-        ? 'Mega 53 downloads about 180 MB on first use and assigns the mixture residual to Other.'
+        ? `Mega 53 downloads about ${downloadMB} MB on first use and assigns the mixture residual to Other.`
         : (!remoteOnly && (mega.disabled || hybrid.disabled)) ? 'Build optional model assets to enable additional separators.' : '';
     if (remember && event) {
       try { localStorage.setItem(preferred, select.value); } catch { /* Optional preference. */ }
