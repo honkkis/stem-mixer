@@ -15,19 +15,6 @@
     <p><strong>For scientific purposes only.</strong> You are responsible for complying with the license and usage terms of any model you use.
       <a href="https://github.com/facebookresearch/demucs/issues/327">HTDemucs weight usage terms</a>.
     </p>
-    <p id="weights-note" hidden>HTDemucs downloads 54.9 MB of pretrained weights from Hugging Face on first use.</p>
-    <p>Model credits · HTDemucs 6s by Simon Rouard, Francisco Massa, and Alexandre Défossez at Meta AI.
-      <a href="https://github.com/facebookresearch/demucs">Demucs</a> ·
-      <a href="https://arxiv.org/abs/2211.08553">Paper</a> ·
-      <a href="https://dl.fbaipublicfiles.com/demucs/hybrid_transformer/5c90dfd2-34c22ccb.th">Checkpoint</a> ·
-      <a href="https://github.com/facebookresearch/demucs/blob/main/LICENSE">MIT code license</a>
-    </p>
-    <p>Mega 53 by Roman Solovyev and MVSep ·
-      <a href="https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/tag/v1.0.21">Checkpoint</a> ·
-      <a href="https://github.com/ZFTurbo/Music-Source-Separation-Training/issues/245">Weights license</a> ·
-      <a href="https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/tag/v1.0.24">SCNet-RoFormer weights and MIT license</a>
-    </p>
-    <p>Stem Mixer · <a href="https://github.com/honkkis">honkkis on GitHub</a></p>
   </header>
   <dialog id="settings-dialog" aria-labelledby="settings-title">
     <h2 id="settings-title">Settings</h2>
@@ -40,10 +27,14 @@
         </select>
       </label>
     <p id="backend-status" role="status"></p>
-    <form method="dialog"><button>Close</button></form>
+    <div class="row settings-actions">
+      <button id="clear-model-cache" type="button" hidden>Clear downloaded checkpoints</button>
+      <form method="dialog"><button>Close</button></form>
+    </div>
   </dialog>
-  <section aria-label="Import">
-    <label id="drop">Drop an MP3 here or choose a file
+  <div class="workspace-controls">
+  <section aria-label="Import" class="import-panel">
+    <label id="drop"><span>Drop MP3 or choose file</span>
       <input id="file" type="file" accept=".mp3,audio/mpeg">
     </label>
     <div class="row model-choice">
@@ -56,31 +47,35 @@
       </label>
     </div>
     <p id="model-status"></p>
-    <button id="clear-model-cache" type="button" hidden>Clear downloaded checkpoints</button>
     <p id="checkpoint-import" hidden>
       <a id="checkpoint-download" target="_blank" rel="noopener noreferrer">Download checkpoint</a>
       <label>Import checkpoint <input id="checkpoint-file" type="file" accept=".safetensors,.ckpt"></label>
     </p>
-    <div class="row">
+    <div class="row import-status">
+      <p id="status" role="status">Choose an MP3 to begin.</p>
       <button id="cancel" hidden>Cancel</button>
       <button id="retry" hidden>Retry</button>
     </div>
-    <p id="status" role="status">Choose an MP3 to begin.</p>
     <progress id="progress" max="1" hidden aria-label="Download or separation progress"></progress>
   </section>
-  <section aria-label="Saved projects">
+  <section aria-label="Saved projects" class="projects-panel">
     <div class="row">
       <label>Saved projects <select id="projects"><option value="">Choose a project</option></select></label>
       <button id="delete" disabled>Delete</button>
       <button id="save" hidden>Retry save</button>
     </div>
   </section>
+  </div>
   <section id="mixer" hidden aria-label="Mixer">
-    <h2 id="track"></h2>
-    <p id="details"></p>
+    <div class="row track-heading"><h2 id="track"></h2><p id="details"></p></div>
     <div class="row transport">
-      <button id="play">Play</button>
-      <button id="repeat" aria-pressed="false">Repeat</button>
+      <button id="play" class="icon-button" aria-label="Play" title="Play" data-playing="false">
+        <svg class="play-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 4.5 20 12 7 19.5Z"/></svg>
+        <svg class="pause-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>
+      </button>
+      <button id="repeat" class="icon-button" aria-label="Repeat" title="Repeat" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m17 2 4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4m14-1v2a3 3 0 0 1-3 3H3"/></svg>
+      </button>
       <input id="seek" type="range" min="0" value="0" step="0.01" aria-label="Playback position">
       <output id="clock"></output>
 
@@ -107,6 +102,20 @@
       </div>
     </div>
   </section>
+  <footer class="credits" aria-label="Model credits and licenses">
+    <p>Model credits · HTDemucs 6s by Simon Rouard, Francisco Massa, and Alexandre Défossez at Meta AI.
+      <a href="https://github.com/facebookresearch/demucs">Demucs</a> ·
+      <a href="https://arxiv.org/abs/2211.08553">Paper</a> ·
+      <a href="https://dl.fbaipublicfiles.com/demucs/hybrid_transformer/5c90dfd2-34c22ccb.th">Checkpoint</a> ·
+      <a href="https://github.com/facebookresearch/demucs/blob/main/LICENSE">MIT code license</a>
+    </p>
+    <p>Mega 53 by Roman Solovyev and MVSep ·
+      <a href="https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/tag/v1.0.21">Checkpoint</a> ·
+      <a href="https://github.com/ZFTurbo/Music-Source-Separation-Training/issues/245">Weights license</a> ·
+      <a href="https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/tag/v1.0.24">SCNet-RoFormer weights and MIT license</a>
+    </p>
+    <p>Stem Mixer · <a href="https://github.com/honkkis">honkkis on GitHub</a></p>
+  </footer>
 </main>
 </body>
 </html>
