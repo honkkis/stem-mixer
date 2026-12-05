@@ -36,7 +36,11 @@ export async function setupModel(select, backend, status, { remember = false, de
   }
   const downloadMB = remoteMega ? Math.round(Object.values(megaManifest.checkpoints)
     .reduce((sum, source) => sum + source.bytes, 0) / 1e6) : 180;
-  const manualSCNet = scnet?.checkpoints?.scnet?.localOnly;
+
+  const scnetSource = scnet?.checkpoints?.scnet;
+  const hybridDownloadNote = scnetSource?.downloadUrl
+    ? ' The SCNet checkpoint downloads through GH-Proxy on first use.'
+    : scnetSource?.localOnly ? ' On first use, download and import the SCNet checkpoint when prompted.' : '';
 
   function update(event) {
     const isMega = select.value !== 'htdemucs';
@@ -60,7 +64,7 @@ export async function setupModel(select, backend, status, { remember = false, de
     }
     status.textContent = select.value === 'hybrid'
       ? 'SCNet-RoFormer separates vocals, bass and drums. Mega 53 separates guitar and piano. Other is the mixture residual.' +
-        (manualSCNet ? ' On first use, download and import the SCNet checkpoint when prompted.' : '')
+        hybridDownloadNote
       : select.value === 'mega53'
         ? `Mega 53 downloads about ${downloadMB} MB on first use and assigns the mixture residual to Other.`
         : (!remoteOnly && (mega.disabled || hybrid.disabled)) ? 'Build optional model assets to enable additional separators.' : '';
