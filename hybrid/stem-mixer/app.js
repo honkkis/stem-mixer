@@ -1,0 +1,491 @@
+import { decode, wave } from '../audio.js';
+import { RATE, STEMS } from '../dsp.js';
+import { COLORS, Waveforms } from './waveform.js';
+import { Mixer } from './mixer.js';
+import { deleteProject, getProject, listProjects, saveProject, saveSettings } from './projects.js';
+
+import { modelFileLabel, modelLoadControls, setupModel } from '../model-selection.js';
+import { browserWeights, hybridDefault, mega53Default } from '../model-source.js';
+
+const $ = id => document.getElementById(id);
+const status = message => { $('status').textContent = message; };
+const modelLoading = modelLoadControls(status, $('progress'), browserWeights);
+const lastKey = 'htdemucs-stem-mixer:last-project';
+const backendKey = 'htdemucs-stem-mixer:backend';
+const waveforms = new Waveforms($('waveforms'));
+let drag;
+let mixer;
+let current;
+let pending;
+let file;
+let task;
+let settingsTimer;
+let animation;
+let transportRevision = 0;
+
+function remember(id) {
+  try {
+    if (id) localStorage.setItem(lastKey, id);
+    else localStorage.removeItem(lastKey);
+  } catch { /* Projects remain available in IndexedDB. */ }
+}
+
+function busy(value, cancellable = false) {
+  modelLoading.busy(value);
+  for (const id of ['file', 'backend', 'separation-model', 'projects', 'save']) $(id).disabled = value;
+  $('delete').disabled = value || !$('projects').value;
+  $('cancel').hidden = !cancellable;
+  if (!value) $('progress').hidden = true;
+}
+
+async function refreshProjects() {
+  const projects = await listProjects();
+  $('projects').replaceChildren(new Option('Choose a project', ''), ...projects.map(project =>
+    new Option(modelFileLabel(project.name, project.model), project.id)));
+  $('projects').value = current?.saved ? current.id : '';
+  $('delete').disabled = !$('projects').value;
+  return projects;
+}
+
+function flushSettings() {
+  if (!settingsTimer) return;
+  clearTimeout(settingsTimer);
+  settingsTimer = undefined;
+  if (current?.saved) {
+    saveSettings(structuredClone(current)).catch(() => status('Mixer settings could not be saved.'));
+  }
+}
+
+function settingsChanged() {
+  if (!current.saved) return;
+  clearTimeout(settingsTimer);
+  settingsTimer = setTimeout(flushSettings, 200);
+}
+
+function renderTransport() {
+  cancelAnimationFrame(animation);
+  if (!mixer) return;
+  $('play').textContent = mixer.playing ? 'Pause' : 'Play';
+  const position = mixer.position;
+  $('seek').value = position;
+  $('playhead').style.left = `${100 * position / mixer.duration}%`;
+  const seconds = Math.floor(mixer.position);
+  $('clock').value = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+  if (mixer.playing) animation = requestAnimationFrame(renderTransport);
+}
+
+function audioBuffer(left, right) {
+  if (left.length !== right.length || !left.length) throw new Error('Invalid stereo stem.');
+  const buffer = new AudioBuffer({ length: left.length, numberOfChannels: 2, sampleRate: RATE });
+  buffer.copyToChannel(left, 0);
+  buffer.copyToChannel(right, 1);
+  return buffer;
+}
+
+function showProject(project, buffers) {
+  flushSettings();
+  transportRevision++;
+  current = project;
+  const valid = Number.isInteger(project.loopStart) && Number.isInteger(project.loopEnd) &&
+    project.loopStart >= 0 && project.loopEnd <= project.frames && project.loopStart < project.loopEnd;
+  if (!valid) project.loopStart = project.loopEnd = null;
+  project.repeat = Boolean(project.repeat);
+  drag = undefined;
+  if (!mixer) mixer = new Mixer(new AudioContext(), renderTransport);
+  mixer.load(buffers, project);
+  $('track').textContent = modelFileLabel(project.name, project.model);
+  $('details').textContent = `${(project.frames / RATE).toFixed(1)} s · ${project.backend}`;
+  $('seek').max = mixer.duration;
+  $('master').value = project.master;
+  showGain($('master-value'), project.master);
+  renderLoop();
+  $('stems').replaceChildren(...STEMS.map((stem, i) => {
+    const row = document.createElement('div');
+    row.className = 'stem';
+    row.style.setProperty('--stem-color', COLORS[i]);
+    const label = document.createElement('label');
+    const id = `gain-${stem}`;
+    label.htmlFor = id;
+    label.textContent = stem[0].toUpperCase() + stem.slice(1);
+    const slider = document.createElement('input');
+    Object.assign(slider, { id, type: 'range', min: 0, max: 1, step: 0.01, value: project.gains[i] });
+    const mute = document.createElement('button');
+    mute.textContent = 'Mute';
+    mute.setAttribute('aria-label', `Mute ${stem}`);
+    mute.setAttribute('aria-pressed', project.mutes[i]);
+    const adjust = () => {
+      mixer.setStem(i, project.gains[i], project.mutes[i]);
+      settingsChanged();
+    };
+    const value = document.createElement('output');
+    value.setAttribute('for', id);
+    showGain(value, project.gains[i]);
+    slider.oninput = () => {
+      project.gains[i] = Number(slider.value);
+      showGain(value, project.gains[i]);
+      adjust();
+    };
+    mute.onclick = () => {
+      project.mutes[i] = !project.mutes[i];
+      mute.setAttribute('aria-pressed', project.mutes[i]);
+      adjust();
+      waveforms.draw();
+    };
+    row.append(label, slider, value, mute);
+    return row;
+  }));
+  $('legend').replaceChildren(...STEMS.map((stem, i) => {
+    const marker = document.createElement('span');
+    marker.textContent = stem;
+    marker.style.setProperty('--stem-color', COLORS[i]);
+    return marker;
+  }));
+  $('mixer').hidden = false;
+  waveforms.load(buffers, project.mutes);
+  renderTransport();
+}
+
+async function persist() {
+  $('mixer').inert = true;
+  try {
+    await saveProject(current, pending);
+  } catch {
+    $('save').hidden = false;
+    status('Project is playable. Saving failed. Free browser storage and retry.');
+    return;
+  } finally {
+    $('mixer').inert = false;
+  }
+  pending = undefined;
+  current.saved = true;
+  $('save').hidden = true;
+  remember(current.id);
+  status('Project saved on this device.');
+  await refreshProjects().catch(() => status('Project saved. The project list could not be refreshed.'));
+}
+
+async function openProject(id) {
+  if (!id) return;
+  busy(true);
+  status('Opening project…');
+  try {
+    const { project, blobs } = await getProject(id);
+    if (!project || blobs.some(blob => !blob)) throw new Error('The saved project is incomplete.');
+    const buffers = [];
+    for (const blob of blobs) {
+      const [left, right] = await decode(blob);
+      if (left.length !== project.frames) throw new Error('The saved stems have different lengths.');
+      buffers.push(audioBuffer(left, right));
+    }
+    pending = undefined;
+    $('save').hidden = true;
+    showProject({ ...project, saved: true }, buffers);
+    remember(id);
+    status('Project opened.');
+  } catch (error) {
+    status(error.message);
+  } finally {
+    $('projects').value = current?.saved ? current.id : '';
+    busy(false);
+  }
+}
+
+async function start(selected) {
+  if (!selected || $('file').disabled) return;
+  if (!/\.mp3$/i.test(selected.name) && selected.type !== 'audio/mpeg') {
+    status('Choose an MP3 file.');
+    return;
+  }
+  file = selected;
+  const job = { backend: $('backend').value, model: $('separation-model').value };
+  task = job;
+  busy(true, true);
+  $('retry').hidden = true;
+  status('Decoding MP3…');
+  try {
+    const [left, right] = await decode(selected);
+    const frames = left.length;
+    const needed = STEMS.length * (44 + frames * 8);
+    const estimate = await navigator.storage?.estimate?.().catch(() => null);
+    if (task !== job) return;
+    const lowSpace = estimate?.quota && estimate.quota - estimate.usage < needed;
+    if (lowSpace && !confirm('Browser storage may be too low to save all six stems. Separate anyway?')) {
+      finish();
+      status('Separation skipped. Free browser storage and retry.');
+      $('retry').hidden = false;
+      return;
+    }
+    navigator.storage?.persist?.().catch(() => {});
+    job.worker = new Worker(new URL('../worker.js', import.meta.url), { type: 'module' });
+    job.worker.onerror = event => fail(job, event.message || 'Separation worker failed.');
+    job.worker.onmessage = async ({ data }) => {
+      if (task !== job) return;
+      if (modelLoading.receive(data, job.worker)) return;
+      if (data.type === 'status') status(data.message);
+      if (data.type === 'progress') {
+        $('progress').hidden = false;
+        $('progress').value = data.fraction;
+        status(`Separating… ${Math.round(data.fraction * 100)}%`);
+      }
+      if (data.type === 'error') fail(job, data.message);
+      if (data.type === 'result') {
+        const project = {
+          id: crypto.randomUUID(), name: selected.name, createdAt: Date.now(), backend: job.backend, model: job.model,
+          frames, sampleRate: RATE, duration: frames / RATE,
+          gains: STEMS.map(() => 1), mutes: STEMS.map(() => false), master: 0.9,
+        };
+        busy(true);
+        status('Saving stems…');
+        try {
+          const { channels } = data;
+          if (channels.length !== STEMS.length * 2 || channels.some(samples => samples.length !== frames)) {
+            throw new Error('Separation returned misaligned stems.');
+          }
+          const buffers = [];
+          const blobs = [];
+          for (let i = 0; i < channels.length; i += 2) {
+            buffers.push(audioBuffer(channels[i], channels[i + 1]));
+            blobs.push(wave(channels[i], channels[i + 1]));
+          }
+          pending = blobs;
+          showProject(project, buffers);
+          $('projects').value = '';
+          await persist();
+          finish();
+        } catch (error) {
+          fail(job, error.message);
+        }
+      }
+    };
+    job.worker.postMessage({ action: 'separate', mode: job.backend, model: job.model, left, right }, [left.buffer, right.buffer]);
+  } catch (error) {
+    fail(job, error.message);
+  }
+}
+
+function finish() {
+  task?.worker?.terminate();
+  task = undefined;
+  busy(false);
+}
+
+function fail(job, message) {
+  if (task !== job) return;
+  finish();
+  status(message);
+  $('retry').hidden = false;
+}
+
+function showGain(output, value) {
+  output.textContent = `${Math.round(value * 100)}%`;
+}
+
+function renderLoop(preview) {
+  const frames = current.frames;
+  const start = preview?.[0] ?? current.loopStart;
+  const end = preview?.[1] ?? current.loopEnd;
+  const active = start !== null && end !== null;
+  const first = start ?? 0;
+  const last = end ?? frames;
+  const left = 100 * first / frames;
+  const right = 100 * last / frames;
+  $('repeat').setAttribute('aria-pressed', current.repeat);
+  $('region').hidden = !active;
+  $('region').style.left = `${left}%`;
+  $('region').style.width = `${right - left}%`;
+  $('loop-handle-start').hidden = $('loop-handle-end').hidden = !active;
+  $('loop-handle-start').style.left = `${left}%`;
+  $('loop-handle-end').style.left = `${right}%`;
+  $('loop-start').max = last - 1;
+  $('loop-end').min = first + 1;
+  $('loop-end').max = frames;
+  $('loop-start').value = first;
+  $('loop-end').value = last;
+  $('loop-start-time').value = `${(first / RATE).toFixed(3)} s`;
+  $('loop-end-time').value = `${(last / RATE).toFixed(3)} s`;
+  $('clear-loop').disabled = !active;
+}
+
+function setLoop(start, end) {
+  transportRevision++;
+  current.loopStart = start;
+  current.loopEnd = end;
+  mixer.setLoop(start, end, current.repeat);
+  renderLoop();
+  renderTransport();
+  settingsChanged();
+}
+
+$('repeat').onclick = () => {
+  current.repeat = !current.repeat;
+  setLoop(current.loopStart, current.loopEnd);
+};
+$('clear-loop').onclick = () => setLoop(null, null);
+$('loop-start').oninput = () => setLoop(Number($('loop-start').value), current.loopEnd ?? current.frames);
+$('loop-end').oninput = () => setLoop(current.loopStart ?? 0, Number($('loop-end').value));
+
+const timeline = $('timeline');
+function frameAt(event) {
+  const rect = timeline.getBoundingClientRect();
+  return Math.round(current.frames * Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width)));
+}
+
+timeline.onpointerdown = event => {
+  if (!event.isPrimary || event.button !== 0) return;
+  drag = { id: event.pointerId, anchor: frameAt(event), x: event.clientX, bound: event.target.dataset.bound };
+  timeline.setPointerCapture(event.pointerId);
+};
+
+function rangeAt(event) {
+  const frame = frameAt(event);
+  if (drag.bound === 'start') return [Math.min(frame, current.loopEnd - 1), current.loopEnd];
+  if (drag.bound === 'end') return [current.loopStart, Math.max(frame, current.loopStart + 1)];
+  if (Math.abs(event.clientX - drag.x) < 3 || frame === drag.anchor) return null;
+  return [Math.min(frame, drag.anchor), Math.max(frame, drag.anchor)];
+}
+
+timeline.onpointermove = event => {
+  if (drag?.id === event.pointerId) renderLoop(rangeAt(event));
+};
+timeline.onpointerup = event => {
+  if (drag?.id !== event.pointerId) return;
+  const bounds = rangeAt(event);
+  drag = undefined;
+  if (bounds) setLoop(...bounds);
+  else {
+    transportRevision++;
+    mixer.seek(frameAt(event) / RATE);
+    renderLoop();
+    renderTransport();
+  }
+};
+timeline.onlostpointercapture = event => {
+  if (drag?.id !== event.pointerId) return;
+  drag = undefined;
+  if (current) renderLoop();
+};
+
+$('settings').onclick = () => $('settings-dialog').showModal();
+$('settings-dialog').onclose = () => $('settings').focus();
+$('backend').onchange = () => {
+  try { localStorage.setItem(backendKey, $('backend').value); } catch { /* Optional preference. */ }
+  $('backend-status').textContent = 'Applies to the next import.';
+};
+
+$('file').onchange = event => {
+  const selected = event.target.files[0];
+  event.target.value = '';
+  void start(selected);
+};
+$('drop').ondragover = event => {
+  event.preventDefault();
+  if (!$('file').disabled) $('drop').classList.add('over');
+};
+$('drop').ondragleave = () => $('drop').classList.remove('over');
+$('drop').ondrop = event => {
+  event.preventDefault();
+  $('drop').classList.remove('over');
+  void start(event.dataTransfer.files[0]);
+};
+$('cancel').onclick = () => {
+  finish();
+  $('retry').hidden = false;
+  status('Separation cancelled.');
+};
+$('retry').onclick = () => start(file);
+$('play').onclick = async () => {
+  const revision = ++transportRevision;
+  try {
+    if (mixer.playing) mixer.pause();
+    else {
+      await mixer.context.resume();
+      if (transportRevision === revision) mixer.start();
+    }
+    renderTransport();
+  } catch (error) {
+    status(error.message);
+  }
+};
+$('seek').oninput = () => {
+  transportRevision++;
+  mixer.seek(Number($('seek').value));
+  renderTransport();
+};
+$('master').oninput = () => {
+  current.master = Number($('master').value);
+  mixer.setMaster(current.master);
+  showGain($('master-value'), current.master);
+  settingsChanged();
+};
+$('projects').onchange = () => openProject($('projects').value);
+$('save').onclick = async () => {
+  busy(true);
+  try { await persist(); } finally { busy(false); }
+};
+$('delete').onclick = async () => {
+  const id = $('projects').value;
+  if (!id || !confirm('Delete this saved project and its stems?')) return;
+  flushSettings();
+  busy(true);
+  try {
+    await deleteProject(id);
+    if (current?.id === id) {
+      transportRevision++;
+      mixer.clear();
+      cancelAnimationFrame(animation);
+      current = undefined;
+      remember('');
+      $('mixer').hidden = true;
+    }
+    await refreshProjects();
+    status('Project deleted.');
+  } catch (error) {
+    status(error.message);
+  } finally {
+    busy(false);
+  }
+};
+window.addEventListener('pagehide', flushSettings);
+
+async function initialize() {
+  busy(true);
+  try {
+    const [native, adapter] = await Promise.all([
+      !browserWeights && fetch('../native/status').then(r => r.ok).catch(() => false),
+      navigator.gpu?.requestAdapter().catch(() => null),
+    ]);
+    if (browserWeights) {
+      $('weights-note').hidden = mega53Default || hybridDefault;
+      $('backend').querySelector('[value=native]').remove();
+    }
+    if (native) {
+      const option = $('backend').querySelector('[value=native]');
+      option.hidden = option.disabled = false;
+    }
+    const gpu = Boolean(adapter && !adapter.info?.isFallbackAdapter);
+    $('backend').querySelector('[value=webgpu-fp32]').disabled = !gpu;
+    const fp16 = $('backend').querySelector('[value=webgpu-fp16]');
+    if (browserWeights) fp16.remove();
+    else fp16.disabled = !gpu || !adapter.features.has('shader-f16');
+    let preferred;
+    try { preferred = localStorage.getItem(backendKey); } catch { /* Optional preference. */ }
+    const options = Array.from($('backend').options);
+    const selected = options.find(option => option.value === preferred && !option.disabled);
+    const fallback = gpu ? 'webgpu-fp32' : native ? 'native' : 'wasm';
+    $('backend').value = selected?.value ?? fallback;
+    $('backend-status').textContent = preferred && !selected
+      ? `Saved backend unavailable. Using ${$('backend').selectedOptions[0].text} for the next import.`
+      : 'Applies to the next import.';
+    await setupModel($('separation-model'), $('backend'), $('model-status'), { remember: true, defaultModel: 'hybrid' });
+    const projects = await refreshProjects();
+    let last;
+    try { last = localStorage.getItem(lastKey); } catch { /* Optional preference. */ }
+    if (projects.some(project => project.id === last)) await openProject(last);
+  } catch {
+    status('Saved projects are unavailable. You can still separate and mix an MP3.');
+  } finally {
+    busy(false);
+  }
+}
+
+void initialize();
