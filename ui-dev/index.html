@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Stem Mixer · UI preview</title>
-<link rel="stylesheet" href="./styles.css?v=wide-faders-3">
-<script type="module" src="./app.js?v=license-panel-2"></script>
+<link rel="stylesheet" href="./styles.css?v=compact-projects-4">
+<script type="module" src="./app.js?v=compact-projects-4"></script>
 </head>
 <body>
 <main>
@@ -33,6 +33,13 @@
     </div>
   </dialog>
   <div class="workspace-controls">
+  <section aria-label="Saved projects" class="projects-panel">
+    <div class="row">
+      <label>Saved projects <select id="projects"><option value="">Choose a project</option></select></label>
+      <button id="delete" disabled>Delete</button>
+      <button id="save" hidden>Retry save</button>
+    </div>
+  </section>
   <section aria-label="Import" class="import-panel">
     <label id="drop"><span>Drop MP3 or choose file</span>
       <input id="file" type="file" accept=".mp3,audio/mpeg">
@@ -58,13 +65,6 @@
       <button id="retry" hidden>Retry</button>
     </div>
     <progress id="progress" max="1" hidden aria-label="Download or separation progress"></progress>
-  </section>
-  <section aria-label="Saved projects" class="projects-panel">
-    <div class="row">
-      <label>Saved projects <select id="projects"><option value="">Choose a project</option></select></label>
-      <button id="delete" disabled>Delete</button>
-      <button id="save" hidden>Retry save</button>
-    </div>
   </section>
   </div>
   <section id="mixer" hidden aria-label="Mixer">
