@@ -65,11 +65,31 @@ export async function makeZip(entries, onProgress = () => {}) {
   return new Blob([...parts, ...directory, end.buffer], { type: 'application/zip' });
 }
 
-export function exportBase(project) {
-  const clean = value => String(value).replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').replace(/[. ]+$/g, '').trim();
-  const song = clean(project.name.replace(/\.mp3$/i, '')) || 'stems';
-  const model = clean(project.model || 'htdemucs');
-  return song.slice(0, 120) + '_' + model.slice(0, 40);
+// Keep song and stem first so exports from different models sort together.
+export function exportFilename(project, stem = null) {
+  const clean = value => String(value).normalize('NFC')
+    .replace(/[<>:"/\\|?*\x00-\x1f\x7f]/g, '_').trim().replace(/[. ]+$/g, '');
+  const modelNames = {
+    htdemucs: 'HTDemucs 6s',
+    mega53: 'Mega 53',
+    hybrid: 'SCNet-RoFormer + Mega 53',
+  };
+  const song = clean(String(project.name || '').replace(/\.mp3$/i, '')) || 'Untitled';
+  const model = clean(Object.hasOwn(modelNames, project.model) ? modelNames[project.model] :
+    (project.model || modelNames.htdemucs));
+  const track = stem ? clean(stem[0].toUpperCase() + stem.slice(1)) : 'All stems';
+  const suffix = ' - ' + track + ' [' + model + ']' + (stem ? '.wav' : '.zip');
+  // Limit UTF-8 bytes, not UTF-16 code units, to avoid invalid or oversized filenames.
+  const encoder = new TextEncoder();
+  const limit = Math.max(0, 240 - encoder.encode(suffix).length);
+  let title = '', bytes = 0;
+  for (const char of song) {
+    const size = encoder.encode(char).length;
+    if (bytes + size > limit) break;
+    title += char;
+    bytes += size;
+  }
+  return (title.trimEnd() || 'Untitled') + suffix;
 }
 
 export function downloadBlob(blob, filename) {

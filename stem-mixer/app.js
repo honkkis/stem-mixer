@@ -1,5 +1,5 @@
 import { decode, wave } from '../audio.js';
-import { makeZip, exportBase, downloadBlob } from './export.js?v=ui-21';
+import { makeZip, exportFilename, downloadBlob } from './export.js?v=ui-22';
 import { RATE, STEMS } from '../dsp.js';
 import { COLORS, Waveforms } from './waveform.js?v=ui-21';
 import { Mixer } from './mixer.js';
@@ -118,18 +118,17 @@ async function exportProject(index = null) {
   report('Preparing download…');
   try {
     const blobs = unsaved ?? (await getProject(project.id)).blobs;
-    const base = exportBase(project);
     if (index !== null) {
       if (!(blobs[index] instanceof Blob)) throw new Error('The saved stem is missing.');
-      downloadBlob(blobs[index], `${base}_${STEMS[index]}.wav`);
+      downloadBlob(blobs[index], exportFilename(project, STEMS[index]));
     } else {
       if (blobs.length !== STEMS.length || blobs.some(blob => !(blob instanceof Blob))) {
         throw new Error('One or more saved stems are missing.');
       }
       const zip = await makeZip(STEMS.map((stem, i) => ({
-        name: `${base}_${stem}.wav`, blob: blobs[i],
+        name: exportFilename(project, stem), blob: blobs[i],
       })), (done, total) => report(`Preparing ZIP · ${done}/${total}`));
-      downloadBlob(zip, `${base}_stems.zip`);
+      downloadBlob(zip, exportFilename(project));
     }
     report('Download requested.');
   } catch (error) {
