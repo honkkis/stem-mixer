@@ -12,24 +12,24 @@ export function modelFileLabel(filename, model = 'htdemucs') {
 
 const modelLicenses = {
   htdemucs: {
-    text: 'HTDemucs 6s: MIT-licensed source code; the pretrained weights were provided for scientific purposes. The code license does not establish unrestricted rights to the weights.',
+    text: 'HTDemucs: MIT code; weights provided for scientific purposes only.',
     links: [
       ['Code license', 'https://github.com/facebookresearch/demucs/blob/main/LICENSE'],
       ['Weight usage terms', 'https://github.com/facebookresearch/demucs/issues/327']
     ]
   },
   mega53: {
-    text: 'Mega 53: MIT-licensed weights, as confirmed by the author. The author does not hold copyright to all training audio; the weight license does not guarantee rights to that audio.',
+    text: 'Mega 53: MIT weights. The author does not own all training-audio copyrights.',
     links: [
-      ['Weight license and training-data statement', 'https://github.com/ZFTurbo/Music-Source-Separation-Training/issues/245'],
+      ['Weight license / training data', 'https://github.com/ZFTurbo/Music-Source-Separation-Training/issues/245'],
       ['MIT license', 'https://github.com/ZFTurbo/Music-Source-Separation-Training/blob/main/LICENSE']
     ]
   },
   hybrid: {
-    text: 'SCNet-RoFormer: MIT license declared in the model release. Mega 53: MIT-licensed weights, as confirmed by the author. These licenses do not guarantee rights to the training audio; the datasets have separate usage terms.',
+    text: 'SCNet-RoFormer: MIT release. Mega 53: MIT weights. Training audio has separate rights and usage terms.',
     links: [
-      ['SCNet-RoFormer release and license', 'https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/tag/v1.0.24'],
-      ['Mega 53 weight license and training-data statement', 'https://github.com/ZFTurbo/Music-Source-Separation-Training/issues/245'],
+      ['SCNet license', 'https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/tag/v1.0.24'],
+      ['Mega 53 license / training data', 'https://github.com/ZFTurbo/Music-Source-Separation-Training/issues/245'],
       ['MIT license', 'https://github.com/ZFTurbo/Music-Source-Separation-Training/blob/main/LICENSE']
     ]
   }
@@ -84,8 +84,8 @@ export async function setupModel(select, backend, status, { remember = false, de
 
   const scnetSource = scnet?.checkpoints?.scnet;
   const hybridDownloadNote = scnetSource?.downloadUrl
-    ? ' The SCNet checkpoint downloads through GH-Proxy on first use.'
-    : scnetSource?.localOnly ? ' On first use, download and import the SCNet checkpoint when prompted.' : '';
+    ? ' SCNet downloads via GH-Proxy.'
+    : scnetSource?.localOnly ? ' Import the SCNet checkpoint when prompted.' : '';
 
   function update(event) {
     const isMega = select.value !== 'htdemucs';
@@ -108,10 +108,10 @@ export async function setupModel(select, backend, status, { remember = false, de
       defaults.delete(backend);
     }
     status.textContent = select.value === 'hybrid'
-      ? 'SCNet-RoFormer separates vocals, bass and drums. Mega 53 separates guitar and piano. Other is the mixture residual.' +
+      ? 'SCNet: vocals, bass, drums. Mega 53: guitar, piano. Other: residual.' +
         hybridDownloadNote
       : select.value === 'mega53'
-        ? 'Mega 53 separates five stems; Other is the mixture residual.'
+        ? 'Five estimated stems; Other: residual.'
         : (!remoteOnly && (mega.disabled || hybrid.disabled)) ? 'Build optional model assets to enable additional separators.' : '';
     const licenseNotice = document.getElementById('model-license');
     if (licenseNotice) {
