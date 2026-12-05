@@ -65,7 +65,13 @@ function settingsChanged() {
 function renderTransport() {
   cancelAnimationFrame(animation);
   if (!mixer) return;
-  $('play').textContent = mixer.playing ? 'Pause' : 'Play';
+  const play = $('play');
+  const action = mixer.playing ? 'Pause' : 'Play';
+  play.dataset.playing = String(mixer.playing);
+  if (play.getAttribute('aria-label') !== action) {
+    play.setAttribute('aria-label', action);
+    play.title = action;
+  }
   const position = mixer.position;
   $('seek').value = position;
   $('playhead').style.left = `${100 * position / mixer.duration}%`;
@@ -507,7 +513,6 @@ async function initialize() {
       navigator.gpu?.requestAdapter().catch(() => null),
     ]);
     if (browserWeights) {
-      $('weights-note').hidden = mega53Default || hybridDefault;
       $('backend').querySelector('[value=native]').remove();
     }
     if (native) {
