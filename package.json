@@ -1,0 +1,14 @@
+{
+  "name": "htdemucs-6s-webgpu",
+  "version": "0.1.0",
+  "scripts": {
+    "start": "python3 server.py"
+  },
+  "license": "MIT",
+  "type": "module",
+  "dependencies": {
+    "fft.js": "4.0.4",
+    "onnxruntime-web": "1.23.2"
+  },
+  "private": true
+}

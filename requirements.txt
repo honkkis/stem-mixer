@@ -1,0 +1,4 @@
+demucs==4.0.1
+numpy==2.3.5
+onnx==1.18.0
+onnxruntime==1.23.2

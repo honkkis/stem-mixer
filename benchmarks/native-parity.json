@@ -1,0 +1,174 @@
+{
+  "mode": "native",
+  "software_webgpu": false,
+  "browser_version": "143.0.7499.0",
+  "torch_version": "2.7.1+cpu",
+  "platform": "Linux-6.18.57-x86_64-with-glibc2.41",
+  "clips": [
+    {
+      "clip": "synthetic",
+      "samples": 176400,
+      "duration_s": 4.0,
+      "pytorch_ms": 4103.5292080000545,
+      "browser_status": "Separated 4.00 s in 4.06 s.",
+      "warmup_ui_ms": 4185.302710000087,
+      "repeat_ui_ms": [],
+      "min_snr_db_if_rmse_gt_3e-5": 35,
+      "parity_failures": [],
+      "stems": [
+        {
+          "stem": "drums",
+          "reference_rms": 0.015133830557026237,
+          "rmse": 1.2813421303911887e-06,
+          "relative_snr_db": 81.44567522457058,
+          "peak_abs_error": 9.194016456604004e-06
+        },
+        {
+          "stem": "bass",
+          "reference_rms": 0.07338102433345352,
+          "rmse": 2.7720915339038856e-06,
+          "relative_snr_db": 88.45552406663754,
+          "peak_abs_error": 2.8252601623535156e-05
+        },
+        {
+          "stem": "other",
+          "reference_rms": 0.006322994226370639,
+          "rmse": 5.9739867947813195e-05,
+          "relative_snr_db": 40.49317053941,
+          "peak_abs_error": 0.00039957836270332336
+        },
+        {
+          "stem": "vocals",
+          "reference_rms": 0.00038062358614904826,
+          "rmse": 1.2048510121087343e-06,
+          "relative_snr_db": 49.99124699906459,
+          "peak_abs_error": 1.4577817637473345e-06
+        },
+        {
+          "stem": "guitar",
+          "reference_rms": 0.0004337815719368738,
+          "rmse": 1.2205495062685338e-06,
+          "relative_snr_db": 51.014313976898514,
+          "peak_abs_error": 2.5181216187775135e-06
+        },
+        {
+          "stem": "piano",
+          "reference_rms": 0.0005892404742257895,
+          "rmse": 1.2808577006334675e-06,
+          "relative_snr_db": 53.25583373454519,
+          "peak_abs_error": 4.222383722662926e-06
+        }
+      ]
+    },
+    {
+      "clip": "fishin",
+      "samples": 220500,
+      "duration_s": 5.0,
+      "pytorch_ms": 2294.7136990001127,
+      "browser_status": "Separated 5.00 s in 2.86 s.",
+      "warmup_ui_ms": 3010.9181570001056,
+      "repeat_ui_ms": [],
+      "min_snr_db_if_rmse_gt_3e-5": 35,
+      "parity_failures": [],
+      "stems": [
+        {
+          "stem": "drums",
+          "reference_rms": 0.0706579383948906,
+          "rmse": 2.7500568379349594e-06,
+          "relative_snr_db": 88.1963858375346,
+          "peak_abs_error": 2.5093555450439453e-05
+        },
+        {
+          "stem": "bass",
+          "reference_rms": 0.05219963477440993,
+          "rmse": 2.9264683321345734e-06,
+          "relative_snr_db": 85.02647270976277,
+          "peak_abs_error": 1.9763712771236897e-05
+        },
+        {
+          "stem": "other",
+          "reference_rms": 0.03280151190576828,
+          "rmse": 2.672833765177333e-06,
+          "relative_snr_db": 81.77843825861886,
+          "peak_abs_error": 2.1144747734069824e-05
+        },
+        {
+          "stem": "vocals",
+          "reference_rms": 0.11062898819265889,
+          "rmse": 3.1744364141261493e-06,
+          "relative_snr_db": 90.8440461611204,
+          "peak_abs_error": 2.86102294921875e-05
+        },
+        {
+          "stem": "guitar",
+          "reference_rms": 0.05687323165822282,
+          "rmse": 3.4741462376418136e-06,
+          "relative_snr_db": 84.28119622374558,
+          "peak_abs_error": 1.808337401598692e-05
+        },
+        {
+          "stem": "piano",
+          "reference_rms": 0.00012845506765619505,
+          "rmse": 1.9024871773066532e-06,
+          "relative_snr_db": 36.58859007769608,
+          "peak_abs_error": 2.508852048777044e-06
+        }
+      ]
+    },
+    {
+      "clip": "vibeace",
+      "samples": 396900,
+      "duration_s": 9.0,
+      "pytorch_ms": 4357.710039999802,
+      "browser_status": "Separated 9.00 s in 6.07 s.",
+      "warmup_ui_ms": 6220.421546000125,
+      "repeat_ui_ms": [],
+      "min_snr_db_if_rmse_gt_3e-5": 35,
+      "parity_failures": [],
+      "stems": [
+        {
+          "stem": "drums",
+          "reference_rms": 0.03490037804382435,
+          "rmse": 4.453679969446819e-06,
+          "relative_snr_db": 77.88222249638669,
+          "peak_abs_error": 0.00010041147470474243
+        },
+        {
+          "stem": "bass",
+          "reference_rms": 0.04679800354516039,
+          "rmse": 2.728929490627972e-05,
+          "relative_snr_db": 64.68470022714669,
+          "peak_abs_error": 0.0008569136261940002
+        },
+        {
+          "stem": "other",
+          "reference_rms": 0.01635459971907821,
+          "rmse": 1.1217512980719034e-05,
+          "relative_snr_db": 63.274866768285946,
+          "peak_abs_error": 0.000613972544670105
+        },
+        {
+          "stem": "vocals",
+          "reference_rms": 5.421212695045671e-05,
+          "rmse": 1.2431270617546301e-06,
+          "relative_snr_db": 32.79161851805972,
+          "peak_abs_error": 2.816432242980227e-06
+        },
+        {
+          "stem": "guitar",
+          "reference_rms": 0.04226429183949094,
+          "rmse": 2.100210608106391e-05,
+          "relative_snr_db": 66.07421497561327,
+          "peak_abs_error": 0.0002985149621963501
+        },
+        {
+          "stem": "piano",
+          "reference_rms": 0.048833223790999976,
+          "rmse": 9.013537169831702e-06,
+          "relative_snr_db": 74.67640283516846,
+          "peak_abs_error": 0.00026357173919677734
+        }
+      ]
+    }
+  ]
+}

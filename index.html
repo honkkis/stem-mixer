@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HTDemucs Studio</title>
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<main>
+  <header>
+    <h1>Stem separation</h1>
+    <p>Split a track into drums, bass, other, vocals, guitar, and piano. Audio stays on this device.</p>
+    <p id="weights-note" hidden>HTDemucs downloads 54.9 MB of pretrained weights from Hugging Face on first use.</p>
+    <p>Optional hybrid models: <a href="https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/tag/v1.0.24">SCNet-RoFormer (MIT)</a> and <a href="https://github.com/ZFTurbo/Music-Source-Separation-Training/issues/245">Mega 53 (MIT weights)</a>.</p>
+  </header>
+
+  <section aria-label="Input and inference settings">
+    <label class="drop" id="drop">
+      <input type="file" id="audio" accept="audio/*,.wav,.flac,.ogg,.m4a">
+      <span id="filename">Choose an audio file</span>
+      <small>or drop a mono or stereo track here</small>
+    </label>
+    <div class="controls">
+      <label>Separation model
+        <select id="separation-model" disabled aria-describedby="model-status">
+          <option value="htdemucs">HTDemucs 6s</option>
+          <option value="mega53">Mega 53 · six stems</option>
+          <option value="hybrid">SCNet-RoFormer + Mega 53 · six stems</option>
+        </select>
+      </label>
+      <label class="backend">Inference backend
+        <select id="mode">
+          <option value="webgpu-fp32">WebGPU · FP32</option>
+          <option value="webgpu-fp16">WebGPU · mixed FP16</option>
+          <option value="native" hidden disabled>Native CPU · FP32</option>
+          <option value="wasm">WASM · FP32</option>
+        </select>
+      </label>
+      <button id="separate" disabled>Separate</button>
+      <button id="bench" class="secondary" disabled>Benchmark</button>
+      <button id="cancel" class="secondary" hidden>Cancel</button>
+    </div>
+    <p id="model-status"></p>
+    <p id="status" role="status">Select a track to begin.</p>
+    <progress id="progress" aria-label="Separation progress" max="1" hidden></progress>
+  </section>
+
+  <section id="stems" hidden aria-labelledby="stem-heading">
+    <h2 id="stem-heading">Stems</h2>
+    <div id="tracks"></div>
+  </section>
+  <section id="results" hidden aria-labelledby="bench-heading">
+    <div class="title-row"><h2 id="bench-heading">Benchmark</h2><a id="report" download="htdemucs-benchmark.json">Download JSON</a></div>
+    <p id="benchmark-note"></p>
+    <div class="table-wrapper"><table>
+      <thead><tr><th>Backend</th><th>Inference</th><th>End to end</th><th>Real-time factor</th></tr></thead>
+      <tbody id="timings"></tbody>
+    </table></div>
+  </section>
+</main>
+<script type="module" src="./app.js"></script>
+</body>
+</html>
