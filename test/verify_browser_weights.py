@@ -34,6 +34,10 @@ class Handler(SimpleHTTPRequestHandler):
         if parts[1:] == ["assembled", "test/checkpoint_cache_browser.mjs"]:
             return str(ROOT / "test/checkpoint_cache_browser.mjs")
         if len(parts) == 3 and parts[1] in {"assembled", "reference"}:
+            # The separator's WAV controls are the parity fixture. The public
+            # build opens the project mixer instead.
+            if parts[2] in {"", "index.html", "app.js", "style.css"}:
+                return str(ROOT / (parts[2] or "index.html"))
             if parts[1] == "reference":
                 overrides = {
                     "model-source.js": ROOT / "model-source.js",
@@ -134,6 +138,15 @@ def main():
         page.context.add_cookies([{
             "name": "preview_session", "value": "test", "url": origin, "httpOnly": True,
         }])
+        remote_only = "export const remoteOnly = true;" in (ROOT / "dist/model-source.js").read_text()
+        routes = ("/", "/stem-mixer/") if remote_only else ("/stem-mixer/",)
+        for route in routes:
+            page.goto(origin + route)
+            page.wait_for_url(origin + ("/" if remote_only else route))
+            assert page.title() == "Stem Mixer"
+            assert page.locator("#file").is_visible()
+            assert page.get_by_text("For scientific purposes only.", exact=True).is_visible()
+            page.wait_for_function("!document.querySelector('#file').disabled")
         page.goto(origin + "/assembled/")
         if args.skip_if_no_hardware and args.mode == "webgpu-fp32" and not page.evaluate(
             """async () => {

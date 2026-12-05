@@ -26,8 +26,8 @@ python scripts/build_static.py --remote-only
 python -m http.server 5199 --bind 127.0.0.1 --directory dist
 ```
 
-Open [the mixer preview](http://127.0.0.1:5199/stem-mixer/) or
-[the separation preview](http://127.0.0.1:5199/).
+Open [the mixer preview](http://127.0.0.1:5199/).
+The previous [mixer link](http://127.0.0.1:5199/stem-mixer/) forwards to the main page.
 Use an empty `dist` directory for each build. The build directory contains the static site,
 and build-time copies of the original checkpoint and reference ONNX stay under `models/`.
 The pilot includes HTDemucs 6s. The plain `build_static.py` command still supports local packed

@@ -16,12 +16,13 @@ ROOT = Path(__file__).resolve().parents[1]
 SITE = ROOT / "dist"
 APP = (
     "LICENSE", "LICENSE-Demucs", "LICENSE-ORT", "LICENSE-FFT",
-    "index.html", "style.css", "app.js", "audio.js", "dsp.js", "inference.js", "worker.js",
+    "audio.js", "dsp.js", "inference.js", "worker.js",
     "browser-model.js", "checkpoint-cache.js",
     "mega53.js", "scnet-roformer.js", "hybrid.js", "model-selection.js",
     "stem-mixer/index.html", "stem-mixer/app.js", "stem-mixer/mixer.js",
     "stem-mixer/projects.js", "stem-mixer/styles.css", "stem-mixer/waveform.js",
 )
+SEPARATOR = ("index.html", "style.css", "app.js")
 RUNTIME = tuple(f"node_modules/onnxruntime-web/dist/{name}" for name in (
     "ort.webgpu.min.mjs", "ort.wasm.min.mjs",
     "ort-wasm-simd-threaded.asyncify.mjs", "ort-wasm-simd-threaded.asyncify.wasm",
@@ -33,6 +34,7 @@ MODELS = {
 }
 TEMPLATE_FILES = ("graph.onnx.gz", "weights.json")
 GENERATED = (
+    "index.html",
     "ONNX-Runtime-ThirdPartyNotices.txt", "node_modules/fft.js/lib/fft.js",
     "model-source.js", ".nojekyll",
 )
@@ -121,7 +123,23 @@ def main():
         copy(relative)
     for filename in TEMPLATE_FILES:
         copy(f"models/browser/{filename}")
-    if not args.remote_only:
+    if args.remote_only:
+        # Serve the mixer at the site root while keeping its assets together.
+        mixer = (SITE / "stem-mixer/index.html").read_text(encoding="utf-8")
+        homepage = mixer.replace('href="./styles.css"', 'href="./stem-mixer/styles.css"')
+        homepage = homepage.replace('src="./app.js"', 'src="./stem-mixer/app.js"')
+        (SITE / "index.html").write_text(homepage, encoding="utf-8")
+        (SITE / "stem-mixer/index.html").write_text("""<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Stem Mixer</title>
+<meta http-equiv="refresh" content="0; url=../">
+<p><a href="../">Open Stem Mixer</a></p>
+</html>
+""", encoding="utf-8")
+    else:
+        for relative in SEPARATOR:
+            copy(relative)
         for model, license_file in MODELS.items():
             local = f"models/{model}"
             if not (ROOT / local / "weights.json").exists():
