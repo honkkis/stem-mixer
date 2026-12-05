@@ -51,8 +51,9 @@ h1 { font-size: clamp(2rem, 4vw, 3rem); line-height: 1.1; }
 header p { margin: .35rem 0; font-size: .88rem; }
 header p + p { color: #b8c3bb; }
 section { margin-top: .75rem; padding: .8rem 1rem; }
-.workspace-controls { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; align-items: start; }
-.workspace-controls section { min-width: 0; }
+.workspace-controls { display: flex; flex-direction: column; align-items: stretch; gap: 0; }
+.workspace-controls > section { width: 100%; min-width: 0; }
+.file-panel #drop { width: 100%; }
 #drop { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .45rem .8rem; padding: .65rem; }
 #file { min-width: 0; max-width: 100%; font: inherit; }
 #file::file-selector-button { font: inherit; border: 1px solid #64776a; border-radius: .35rem; background: #26352c; color: inherit; padding: .3rem .6rem; cursor: pointer; }
@@ -121,7 +122,6 @@ button:not(:disabled):hover { border-color: #daf69f; }
 .credits { color: #b8c3bb; font-size: .8rem; border-top: 1px solid #37463d; margin-top: .9rem; padding-top: .45rem; }
 .credits p { margin: .2rem 0; }
 @media (max-width: 760px) {
-  .workspace-controls { grid-template-columns: minmax(0, 1fr); gap: 0; }
   section { padding: .7rem; }
   #seek { min-width: 4rem; }
   .projects-panel label { flex-basis: 12rem; }
