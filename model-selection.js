@@ -34,8 +34,6 @@ export async function setupModel(select, backend, status, { remember = false, de
     mega.hidden = !(hybridAvailable || mega53Default);
     hybrid.hidden = !hybridAvailable;
   }
-  const downloadMB = remoteMega ? Math.round(Object.values(megaManifest.checkpoints)
-    .reduce((sum, source) => sum + source.bytes, 0) / 1e6) : 180;
 
   const scnetSource = scnet?.checkpoints?.scnet;
   const hybridDownloadNote = scnetSource?.downloadUrl
@@ -66,7 +64,7 @@ export async function setupModel(select, backend, status, { remember = false, de
       ? 'SCNet-RoFormer separates vocals, bass and drums. Mega 53 separates guitar and piano. Other is the mixture residual.' +
         hybridDownloadNote
       : select.value === 'mega53'
-        ? `Mega 53 downloads about ${downloadMB} MB on first use and assigns the mixture residual to Other.`
+        ? 'Mega 53 separates five stems; Other is the mixture residual.'
         : (!remoteOnly && (mega.disabled || hybrid.disabled)) ? 'Build optional model assets to enable additional separators.' : '';
     if (remember && event) {
       try { localStorage.setItem(preferred, select.value); } catch { /* Optional preference. */ }
