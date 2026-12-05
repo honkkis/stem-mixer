@@ -5,6 +5,7 @@ from contextlib import contextmanager
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import math
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
@@ -20,6 +21,8 @@ CHECKPOINT = "https://huggingface.co/adefossez/HTDemucs-6s/resolve/"
 class Handler(SimpleHTTPRequestHandler):
     def translate_path(self, path):
         parts = urlsplit(path).path.split("/", 2)
+        if parts[1:] == ["assembled", "test/checkpoint_cache_browser.mjs"]:
+            return str(ROOT / "test/checkpoint_cache_browser.mjs")
         if len(parts) == 3 and parts[1] in {"assembled", "reference"}:
             if parts[1] == "reference":
                 overrides = {
@@ -71,6 +74,11 @@ def separate(page, url, mode, audio):
         raise RuntimeError(page.locator("#status").inner_text())
     return stems.evaluate_all("""async links => Object.fromEntries(await Promise.all(links.map(async link => {
       const wav = await fetch(link.href).then(response => response.arrayBuffer());
+      const header = new DataView(wav);
+      if (header.getUint16(22, true) !== 2 || header.getUint32(24, true) !== 44100 ||
+          wav.byteLength !== 44 + 44100 * 2 * 4) {
+        throw new Error(`Invalid stereo WAV in ${link.download}`);
+      }
       const samples = new Float32Array(wav, 44);
       if (samples.some(value => !Number.isFinite(value)) || !samples.some(value => value !== 0)) {
         throw new Error(`Invalid audio in ${link.download}`);
@@ -80,27 +88,73 @@ def separate(page, url, mode, audio):
     })))""")
 
 
+def verify_cors(page):
+    probe = "https://honkkis.github.io/stem-mixer/__cors_probe__"
+    page.route(probe, lambda route: route.fulfill(content_type="text/html", body="<title>CORS probe</title>"))
+    page.goto(probe)
+    checkpoint = CHECKPOINT + "3c5ee475be622df764938de97e4281a7b07ffa58/5c90dfd2.safetensors"
+    result = page.evaluate("""async url => {
+      const response = await fetch(url, { credentials: 'omit', signal: AbortSignal.timeout(30000) });
+      const result = [response.status, response.type, response.redirected,
+        Number(response.headers.get('content-length'))];
+      await response.body?.cancel();
+      return result;
+    }""", checkpoint)
+    assert result == [200, "cors", True, 54_885_744], result
+    print("The pinned checkpoint and CDN redirect allow CORS from an HTTPS browser origin.", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--browser")
     parser.add_argument("--mode", default="wasm", choices=("wasm", "webgpu-fp32"))
     parser.add_argument("--browser-arg", action="append", default=[])
-    parser.add_argument("--proxy")
+    parser.add_argument("--proxy", default=os.environ.get("HTTPS_PROXY"))
+    parser.add_argument("--skip-if-no-hardware", action="store_true")
     parser.add_argument("--ignore-https-errors", action="store_true")
     args = parser.parse_args()
     with TemporaryDirectory() as directory, site() as origin, sync_playwright() as playwright:
         audio = Path(directory) / "test.wav"
         make_audio(audio)
-        proxy = {"server": args.proxy, "bypass": "127.0.0.1"} if args.proxy else None
-        browser = playwright.chromium.launch(executable_path=args.browser, proxy=proxy, args=args.browser_arg)
+        chromium_args = args.browser_arg[:]
+        if args.proxy:
+            chromium_args.extend([f"--proxy-server={args.proxy}", "--proxy-bypass-list=127.0.0.1;localhost"])
+        browser = playwright.chromium.launch(executable_path=args.browser, args=chromium_args)
         page = browser.new_page(ignore_https_errors=args.ignore_https_errors)
+        page.goto(origin + "/assembled/")
+        if args.skip_if_no_hardware and args.mode == "webgpu-fp32" and not page.evaluate(
+            """async () => {
+              const adapter = await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' });
+              return Boolean(adapter && !adapter.info.isFallbackAdapter);
+            }"""
+        ):
+            print("Hardware WebGPU is unavailable. Skipped hardware parity.")
+            browser.close()
+            return
+        verify_cors(page)
+        page.goto(origin + "/assembled/")
+        assert page.evaluate("""async () => {
+          const { verifyCache } = await import('./test/checkpoint_cache_browser.mjs');
+          return (await verifyCache()).attempts === 2;
+        }""")
+        print("Checkpoint cache passed concurrent reuse, size and digest validation, cancellation and local import.", flush=True)
         requests = []
         page.on("request", lambda request: requests.append((request.method, request.url)))
         assembled = separate(page, origin + "/assembled/", args.mode, audio)
-        assert any(url.startswith(CHECKPOINT) for _, url in requests), requests
+        assert sum(url.startswith(CHECKPOINT) for _, url in requests) == 1, requests
         assert all(method == "GET" for method, _ in requests)
         assert all("/native/" not in url and not url.endswith("htdemucs-fp32.onnx") for _, url in requests)
+        assert all(
+            url.endswith(("/graph.onnx.gz", "/weights.json"))
+            for _, url in requests if url.startswith(origin + "/assembled/models/")
+        ), requests
         print(f"Downloaded the pinned Hugging Face checkpoint and separated six stems ({args.mode}).", flush=True)
+        requests.clear()
+        warm = separate(page, origin + "/assembled/", args.mode, audio)
+        assert assembled == warm and not any(url.startswith(CHECKPOINT) for _, url in requests)
+        page.locator("#clear-model-cache").click()
+        page.wait_for_function("document.querySelector('#status').textContent === 'Downloaded checkpoints cleared.'")
+        print("Warm cache reused verified bytes without a second checkpoint request.", flush=True)
         page.goto("about:blank")
         reference = separate(page, origin + "/reference/", args.mode, audio)
         assert assembled == reference, "Stem WAV bytes differ from the existing ONNX export."

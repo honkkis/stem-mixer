@@ -11,7 +11,9 @@ graph template, its tensor mapping, the app, and the ONNX Runtime Web files. The
 checkpoint SHA-256, expands the FP16 storage values to FP32, and supplies the reconstructed
 initializers to ONNX Runtime in memory. The graph retains the existing attention tiling and external
 FFT pipeline. The static app offers WebGPU FP32 and WASM FP32. WASM uses one thread on hosts without
-cross-origin isolation.
+cross-origin isolation. The browser caches the verified original checkpoint in IndexedDB and
+checks its size and SHA-256 again before reuse. Clear it with **Clear downloaded checkpoints**.
+If the download fails, the app offers the pinned file for manual download and verifies it on import.
 
 From the Python and PyTorch environment described under “Run on a Mac”, build and preview the static files:
 
@@ -20,7 +22,7 @@ npm ci
 python -m pip install -r requirements-browser.txt
 python scripts/prepare.py --fp32-only
 python scripts/browser_model.py
-python scripts/build_static.py
+python scripts/build_static.py --remote-only
 python -m http.server 5199 --bind 127.0.0.1 --directory dist
 ```
 
@@ -28,11 +30,19 @@ Open [the mixer preview](http://127.0.0.1:5199/stem-mixer/) or
 [the separation preview](http://127.0.0.1:5199/).
 Use an empty `dist` directory for each build. The build directory contains the static site,
 and build-time copies of the original checkpoint and reference ONNX stay under `models/`.
+The pilot includes HTDemucs 6s. The plain `build_static.py` command still supports local packed
+exports for the optional models.
+
+Run `python scripts/build_static.py --verify-remote` to audit the static inventory, including all
+initializers and tensor-valued node attributes. Run `python test/verify_remote_tensors.py` to
+compare the reconstructed weights byte-for-byte with the existing export.
 
 To verify on Chromium, run `python test/verify_browser_weights.py` after installing Playwright and
 Chromium as described below. The test fetches the real pinned weights from the browser and compares
 all six generated WAV files byte-for-byte against the existing ONNX export on the same backend.
-Select `--mode webgpu-fp32` to repeat on a WebGPU adapter.
+It also checks reuse, cancellation, corrupt cache entries, and fallback import. Select
+`--mode webgpu-fp32` to repeat on a WebGPU adapter. The remote HTDemucs workflow uploads the
+audited static files for review. Public deployment remains gated on licensing review.
 
 The author’s Hugging Face model card identifies the checkpoint and omits an explicit license.
 The Demucs maintainer [states that pretrained weights were provided for scientific purposes](https://github.com/facebookresearch/demucs/issues/327).

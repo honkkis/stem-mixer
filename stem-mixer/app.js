@@ -4,11 +4,12 @@ import { COLORS, Waveforms } from './waveform.js';
 import { Mixer } from './mixer.js';
 import { deleteProject, getProject, listProjects, saveProject, saveSettings } from './projects.js';
 
-import { modelFileLabel, setupModel } from '../model-selection.js';
+import { modelFileLabel, modelLoadControls, setupModel } from '../model-selection.js';
 import { browserWeights } from '../model-source.js';
 
 const $ = id => document.getElementById(id);
 const status = message => { $('status').textContent = message; };
+const modelLoading = modelLoadControls(status, $('progress'), browserWeights);
 const lastKey = 'htdemucs-stem-mixer:last-project';
 const backendKey = 'htdemucs-stem-mixer:backend';
 const waveforms = new Waveforms($('waveforms'));
@@ -30,6 +31,7 @@ function remember(id) {
 }
 
 function busy(value, cancellable = false) {
+  modelLoading.busy(value);
   for (const id of ['file', 'backend', 'separation-model', 'projects', 'save']) $(id).disabled = value;
   $('delete').disabled = value || !$('projects').value;
   $('cancel').hidden = !cancellable;
@@ -218,6 +220,7 @@ async function start(selected) {
     job.worker.onerror = event => fail(job, event.message || 'Separation worker failed.');
     job.worker.onmessage = async ({ data }) => {
       if (task !== job) return;
+      if (modelLoading.receive(data, job.worker)) return;
       if (data.type === 'status') status(data.message);
       if (data.type === 'progress') {
         $('progress').hidden = false;

@@ -1,58 +1,147 @@
 """Build the browser-weight app for any static HTTPS host."""
+import argparse
+import gzip
 from importlib.util import find_spec
 import json
+from math import prod
 from pathlib import Path
+import re
 from shutil import copy2
+
+import onnx
+
+from remote_graph import EXTERNAL, attribute_tensors, digest, fingerprint, inline_tensors
 
 ROOT = Path(__file__).resolve().parents[1]
 SITE = ROOT / "dist"
+APP = (
+    "LICENSE", "LICENSE-Demucs", "LICENSE-ORT", "LICENSE-FFT",
+    "index.html", "style.css", "app.js", "audio.js", "dsp.js", "inference.js", "worker.js",
+    "browser-model.js", "checkpoint-cache.js",
+    "mega53.js", "scnet-roformer.js", "hybrid.js", "model-selection.js",
+    "stem-mixer/index.html", "stem-mixer/app.js", "stem-mixer/mixer.js",
+    "stem-mixer/projects.js", "stem-mixer/styles.css", "stem-mixer/waveform.js",
+)
+RUNTIME = tuple(f"node_modules/onnxruntime-web/dist/{name}" for name in (
+    "ort.webgpu.min.mjs", "ort.wasm.min.mjs",
+    "ort-wasm-simd-threaded.asyncify.mjs", "ort-wasm-simd-threaded.asyncify.wasm",
+    "ort-wasm-simd-threaded.mjs", "ort-wasm-simd-threaded.wasm",
+))
+MODELS = {
+    "mega53": "LICENSE-Mega53",
+    "mega53-gp": "LICENSE-Mega53", "scnet-roformer": "LICENSE-SCNet-RoFormer",
+}
+TEMPLATE_FILES = ("graph.onnx.gz", "weights.json")
+GENERATED = (
+    "ONNX-Runtime-ThirdPartyNotices.txt", "node_modules/fft.js/lib/fft.js",
+    "model-source.js", ".nojekyll",
+)
+REMOTE_FILES = set(APP + RUNTIME + GENERATED) | {
+    f"models/browser/{file}" for file in TEMPLATE_FILES
+}
 
 
-def copy(relative):
-    target = SITE / relative
+def copy(source):
+    if (ROOT / source).is_symlink():
+        raise ValueError(f"Static build rejects symlink: {source}")
+    target = SITE / source
     target.parent.mkdir(parents=True, exist_ok=True)
-    copy2(ROOT / relative, target)
+    copy2(ROOT / source, target)
+
+
+def verify_template(folder, audit_path):
+    compressed = (folder / "graph.onnx.gz").read_bytes()
+    mapping = (folder / "weights.json").read_bytes()
+    if not 0 < len(compressed) <= 5_000_000 or not 0 < len(mapping) <= 2_000_000:
+        raise ValueError("HTDemucs: unexpected graph or mapping size.")
+    manifest = json.loads(mapping)
+    audit = json.loads(audit_path.read_text())
+    if (set(manifest) != {"format", "checkpoint", "graphSha256", "external", "externalBytes",
+                          "externalSha256", "tensors"} or
+        manifest["format"] != "safetensors-v1" or
+        digest(compressed) != manifest["graphSha256"] or manifest["graphSha256"] != audit["graphSha256"] or
+        manifest["external"] != EXTERNAL or not re.fullmatch(r"[a-f0-9]{64}", manifest["externalSha256"])):
+        raise ValueError("HTDemucs: graph or manifest failed the exporter audit.")
+    source = manifest["checkpoint"]
+    if (set(source) != {"url", "bytes", "sha256", "filename", "label"} or
+        not re.fullmatch(r"https://huggingface\.co/[^?]+", source["url"]) or
+        not re.fullmatch(r"[a-f0-9]{64}", source["sha256"]) or not 0 < source["bytes"] <= 128 * 1024**2):
+        raise ValueError("Unexpected HTDemucs checkpoint source.")
+
+    graph = onnx.load_model_from_string(gzip.decompress(compressed))
+    if [fingerprint(tensor) for tensor in inline_tensors(graph)] != audit["inline"]:
+        raise ValueError("HTDemucs: unexpected embedded initializer or node tensor.")
+    if any(tensor.data_location == onnx.TensorProto.EXTERNAL for tensor in attribute_tensors(graph)):
+        raise ValueError("HTDemucs: unexpected external node tensor.")
+    external = [tensor for tensor in graph.graph.initializer if tensor.data_location == onnx.TensorProto.EXTERNAL]
+    offset = 0
+    payloads = {"raw_data", "float_data", "int32_data", "string_data", "int64_data", "double_data", "uint64_data"}
+    for tensor, recipe in zip(external, manifest["tensors"], strict=True):
+        length = 4 * prod(tensor.dims)
+        shape = recipe["shape"]
+        axes = recipe.get("axes", list(range(len(shape))))
+        repeat = recipe.get("repeat", 1)
+        if (tensor.name != recipe["initializer"] or tensor.data_type != onnx.TensorProto.FLOAT or
+            prod(shape) * repeat * 4 != length or sorted(axes) != list(range(len(shape))) or
+            not length or len(tensor.external_data) != 3 or
+            {field.name for field, _ in tensor.ListFields()} & payloads or
+            {field.key: field.value for field in tensor.external_data} != {
+                "location": EXTERNAL, "offset": str(offset), "length": str(length),
+            } or set(recipe) - {"initializer", "name", "shape", "axes", "repeat", "scales", "start"}):
+            raise ValueError(f"HTDemucs: invalid external tensor {tensor.name}.")
+        offset += length
+    if not offset or offset != manifest["externalBytes"]:
+        raise ValueError("HTDemucs: external tensor size mismatch.")
+
+
+def verify_inventory():
+    found = {path.relative_to(SITE).as_posix() for path in SITE.rglob("*") if path.is_file() or path.is_symlink()}
+    if found != REMOTE_FILES or any(path.is_symlink() for path in SITE.rglob("*")):
+        raise ValueError(f"Unexpected remote-only inventory: extra {found - REMOTE_FILES}, missing {REMOTE_FILES - found}")
+    verify_template(SITE / "models/browser", ROOT / "models/browser/graph-audit.json")
+    total = sum((SITE / file).stat().st_size for file in found)
+    print(f"Verified {len(found)} static files totaling {total:,} bytes.")
 
 
 def main():
-    files = (
-        "LICENSE", "LICENSE-Demucs", "index.html", "style.css", "app.js", "audio.js",
-        "dsp.js", "inference.js", "worker.js", "browser-model.js", "mega53.js", "scnet-roformer.js", "hybrid.js", "model-selection.js",
-        "stem-mixer/index.html", "stem-mixer/app.js", "stem-mixer/mixer.js",
-        "stem-mixer/projects.js", "stem-mixer/styles.css", "stem-mixer/waveform.js",
-        "models/browser/graph.onnx.gz", "models/browser/weights.json",
-    )
-    runtime = (
-        "ort.webgpu.min.mjs", "ort.wasm.min.mjs",
-        "ort-wasm-simd-threaded.asyncify.mjs", "ort-wasm-simd-threaded.asyncify.wasm",
-        "ort-wasm-simd-threaded.mjs", "ort-wasm-simd-threaded.wasm",
-    )
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--remote-only", action="store_true", help="Build an HTDemucs-only site with no hosted weights")
+    parser.add_argument("--verify-remote", action="store_true", help="Audit an existing remote-only dist directory")
+    args = parser.parse_args()
+    if args.verify_remote:
+        verify_inventory()
+        return
     if SITE.exists() and any(SITE.iterdir()):
         raise SystemExit("Use an empty dist directory for the static build.")
-    for relative in files:
+
+    if args.remote_only:
+        folder = ROOT / "models/browser"
+        verify_template(folder, folder / "graph-audit.json")
+    for relative in APP + RUNTIME:
         copy(relative)
-    for model, license_file in (("mega53", "LICENSE-Mega53"),
-                                ("mega53-gp", "LICENSE-Mega53"),
-                                ("scnet-roformer", "LICENSE-SCNet-RoFormer")):
-        manifest = ROOT / f"models/{model}/weights.json"
-        if manifest.exists():
+    for filename in TEMPLATE_FILES:
+        copy(f"models/browser/{filename}")
+    if not args.remote_only:
+        for model, license_file in MODELS.items():
+            local = f"models/{model}"
+            if not (ROOT / local / "weights.json").exists():
+                continue
             copy(license_file)
-            copy(f"models/{model}/graph.onnx")
-            copy(f"models/{model}/weights.json")
-            for entry in json.loads(manifest.read_text())["files"]:
-                copy(f'models/{model}/{entry["file"]}')
-    for filename in runtime:
-        copy(f"node_modules/onnxruntime-web/dist/{filename}")
-    copy("LICENSE-ORT")
-    copy("LICENSE-FFT")
+            copy(f"{local}/graph.onnx")
+            copy(f"{local}/weights.json")
+            for entry in json.loads((ROOT / local / "weights.json").read_text())["files"]:
+                copy(f'{local}/{entry["file"]}')
     ort = Path(find_spec("onnxruntime").origin).parent
     copy2(ort / "ThirdPartyNotices.txt", SITE / "ONNX-Runtime-ThirdPartyNotices.txt")
     fft = Path("node_modules/fft.js/lib/fft.js")
     (SITE / fft).parent.mkdir(parents=True, exist_ok=True)
     (SITE / fft).write_text("const module = {exports: {}};\n" +
                            (ROOT / fft).read_text() + "\nexport default module.exports;\n")
-    (SITE / "model-source.js").write_text("export const browserWeights = true;\n")
+    (SITE / "model-source.js").write_text("export const browserWeights = true;\n"
+                                         f"export const remoteOnly = {str(args.remote_only).lower()};\n")
     (SITE / ".nojekyll").touch()
+    if args.remote_only:
+        verify_inventory()
     print(f"Static files are ready in {SITE}.")
 
 

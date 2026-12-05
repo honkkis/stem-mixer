@@ -53,12 +53,17 @@
       </label>
     </div>
     <p id="model-status"></p>
+    <button id="clear-model-cache" type="button" hidden>Clear downloaded checkpoints</button>
+    <p id="checkpoint-import" hidden>
+      <a id="checkpoint-download" target="_blank" rel="noopener noreferrer">Download checkpoint</a>
+      <label>Import checkpoint <input id="checkpoint-file" type="file" accept=".safetensors"></label>
+    </p>
     <div class="row">
       <button id="cancel" hidden>Cancel</button>
       <button id="retry" hidden>Retry</button>
     </div>
     <p id="status" role="status">Choose an MP3 to begin.</p>
-    <progress id="progress" max="1" hidden aria-label="Separation progress"></progress>
+    <progress id="progress" max="1" hidden aria-label="Download or separation progress"></progress>
   </section>
   <section aria-label="Saved projects">
     <div class="row">

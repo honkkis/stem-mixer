@@ -12,7 +12,7 @@
     <h1>Stem separation</h1>
     <p>Split a track into drums, bass, other, vocals, guitar, and piano. Audio stays on this device.</p>
     <p id="weights-note" hidden>HTDemucs downloads 54.9 MB of pretrained weights from Hugging Face on first use.</p>
-    <p>Optional hybrid models: <a href="https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/tag/v1.0.24">SCNet-RoFormer (MIT)</a> and <a href="https://github.com/ZFTurbo/Music-Source-Separation-Training/issues/245">Mega 53 (MIT weights)</a>.</p>
+    <p id="optional-models">Optional hybrid models: <a href="https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/tag/v1.0.24">SCNet-RoFormer (MIT)</a> and <a href="https://github.com/ZFTurbo/Music-Source-Separation-Training/issues/245">Mega 53 (MIT weights)</a>.</p>
   </header>
 
   <section aria-label="Input and inference settings">
@@ -42,8 +42,13 @@
       <button id="cancel" class="secondary" hidden>Cancel</button>
     </div>
     <p id="model-status"></p>
+    <button id="clear-model-cache" type="button" hidden>Clear downloaded checkpoints</button>
+    <p id="checkpoint-import" hidden>
+      <a id="checkpoint-download" target="_blank" rel="noopener noreferrer">Download checkpoint</a>
+      <label>Import checkpoint <input id="checkpoint-file" type="file" accept=".safetensors"></label>
+    </p>
     <p id="status" role="status">Select a track to begin.</p>
-    <progress id="progress" aria-label="Separation progress" max="1" hidden></progress>
+    <progress id="progress" aria-label="Download or separation progress" max="1" hidden></progress>
   </section>
 
   <section id="stems" hidden aria-labelledby="stem-heading">

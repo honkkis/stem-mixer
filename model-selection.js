@@ -1,3 +1,6 @@
+import { clearCheckpointCache } from './checkpoint-cache.js';
+import { remoteOnly } from './model-source.js';
+
 const defaults = new WeakMap();
 
 export const modelNames = { htdemucs: 'HTDemucs 6s', mega53: 'Mega 53', hybrid: 'SCNet-RoFormer + Mega 53' };
@@ -16,9 +19,14 @@ export async function setupModel(select, backend, status, { remember = false, de
     const manifest = response?.ok ? await response.json().catch(() => null) : null;
     return Boolean(manifest?.files?.length);
   }
-  const [hasMega, hasGP, hasSC] = await Promise.all(['mega53', 'mega53-gp', 'scnet-roformer'].map(available));
+  const [hasMega, hasGP, hasSC] = remoteOnly ? [] :
+    await Promise.all(['mega53', 'mega53-gp', 'scnet-roformer'].map(available));
   mega.disabled = !hasMega;
   hybrid.disabled = !(hasGP && hasSC);
+  if (remoteOnly) {
+    mega.hidden = true;
+    hybrid.hidden = true;
+  }
 
   function update(event) {
     const isMega = select.value !== 'htdemucs';
@@ -44,7 +52,7 @@ export async function setupModel(select, backend, status, { remember = false, de
       ? 'SCNet-RoFormer separates vocals, bass and drums; Mega 53 separates guitar and piano. Other is the mixture residual.'
       : select.value === 'mega53'
         ? 'Mega 53 downloads about 180 MB on first use and assigns the mixture residual to Other.'
-        : (mega.disabled || hybrid.disabled) ? 'Build optional model assets to enable additional separators.' : '';
+        : (!remoteOnly && (mega.disabled || hybrid.disabled)) ? 'Build optional model assets to enable additional separators.' : '';
     if (remember && event) {
       try { localStorage.setItem(preferred, select.value); } catch { /* Optional preference. */ }
     }
@@ -61,4 +69,62 @@ export async function setupModel(select, backend, status, { remember = false, de
   select.addEventListener('change', update);
   select.disabled = false;
   update();
+}
+
+export function modelLoadControls(status, progress, browserWeights) {
+  const panel = document.getElementById('checkpoint-import');
+  const input = document.getElementById('checkpoint-file');
+  const link = document.getElementById('checkpoint-download');
+  const clear = document.getElementById('clear-model-cache');
+  let activeWorker, busy = false, clearing = false;
+  clear.hidden = !browserWeights;
+
+  function resetImport() {
+    panel.hidden = true;
+    input.value = '';
+    activeWorker = undefined;
+  }
+
+  input.addEventListener('change', () => {
+    const file = input.files[0];
+    if (!file || !activeWorker) return;
+    activeWorker.postMessage({ action: 'checkpoint-file', file });
+    resetImport();
+  });
+  clear.addEventListener('click', async () => {
+    clearing = clear.disabled = true;
+    try {
+      await clearCheckpointCache();
+      if (!busy) status('Downloaded checkpoints cleared.');
+    } catch (error) {
+      if (!busy) status(`Could not clear downloaded checkpoints. ${error.message}`);
+    } finally {
+      clearing = false;
+      clear.disabled = busy;
+    }
+  });
+
+  return {
+    busy(value) {
+      busy = value;
+      clear.disabled = busy || clearing;
+      if (!busy) resetImport();
+    },
+    receive(data, worker) {
+      if (data.type === 'checkpoint-file') {
+        activeWorker = worker;
+        link.href = data.source.url;
+        link.textContent = `Download ${data.source.filename}`;
+        panel.hidden = false;
+        progress.hidden = true;
+        status(`${data.message} Import ${data.source.filename} to continue.`);
+        return true;
+      }
+      if (data.type !== 'model-download') return false;
+      progress.hidden = data.fraction === undefined;
+      if (!progress.hidden) progress.value = data.fraction;
+      status(data.message);
+      return true;
+    },
+  };
 }

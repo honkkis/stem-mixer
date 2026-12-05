@@ -10,7 +10,7 @@ const WASM_THREADS = globalThis.crossOriginIsolated ? Math.min(navigator.hardwar
 const dist = new URL('./node_modules/onnxruntime-web/dist/', import.meta.url).href;
 const modes = new Set(['webgpu-fp32', 'webgpu-fp16', 'wasm', 'native']);
 
-export async function openSession(mode, modelId = 'htdemucs') {
+export async function openSession(mode, modelId = 'htdemucs', modelLoading) {
   if (!['htdemucs', 'mega53', 'mega53-gp', 'scnet-roformer', 'hybrid'].includes(modelId)) throw new Error('Unknown separation model.');
   const mega = modelId === 'mega53' || modelId === 'mega53-gp';
   if (modelId !== 'htdemucs' && !['webgpu-fp32', 'wasm'].includes(mode)) throw new Error('This model requires an FP32 browser backend.');
@@ -51,12 +51,13 @@ export async function openSession(mode, modelId = 'htdemucs') {
     ({ graph, externalData } = await loadSCNet());
   } else if (browserWeights) {
     const { loadBrowserModel } = await import('./browser-model.js');
-    ({ graph, externalData } = await loadBrowserModel());
+    ({ graph, externalData } = await loadBrowserModel(modelLoading));
   } else {
     const response = await fetch(model);
     if (!response.ok) throw new Error('Model file unavailable. Run scripts/prepare.py first.');
     graph = await response.arrayBuffer();
   }
+  modelLoading?.report({ message: 'Initializing inference…' });
   const session = await ort.InferenceSession.create(graph, {
     ...(externalData && { externalData }),
     executionProviders: [gpu ? 'webgpu' : 'wasm'],

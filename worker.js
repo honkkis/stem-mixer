@@ -3,6 +3,18 @@ import { openSession, separate } from './inference.js';
 
 let active;
 let activeKey;
+let pendingFile;
+let working = false;
+
+const modelLoading = {
+  report: detail => postMessage({ type: 'model-download', ...detail }),
+  importFile(source, message) {
+    return new Promise(resolve => {
+      pendingFile = resolve;
+      postMessage({ type: 'checkpoint-file', source, message });
+    });
+  },
+};
 
 async function sessionFor(mode, model) {
   const key = `${model}:${mode}`;
@@ -10,7 +22,7 @@ async function sessionFor(mode, model) {
     await active?.session?.release();
     active = undefined;
     activeKey = undefined;
-    active = await openSession(mode, model);
+    active = await openSession(mode, model, modelLoading);
     activeKey = key;
   }
   return active;
@@ -50,7 +62,15 @@ async function benchmark(mode, model, left, right) {
   } });
 }
 
-self.onmessage = async ({ data: { mode, model = 'htdemucs', left, right, action } }) => {
+self.onmessage = async ({ data: { mode, model = 'htdemucs', left, right, action, file } }) => {
+  if (action === 'checkpoint-file') {
+    const resolve = pendingFile;
+    pendingFile = undefined;
+    resolve?.(file);
+    return;
+  }
+  if (working) return;
+  working = true;
   try {
     if (action === 'benchmark') {
       await benchmark(mode, model, left, right);
@@ -67,5 +87,7 @@ self.onmessage = async ({ data: { mode, model = 'htdemucs', left, right, action 
     const message = typeof error === 'number'
       ? `${mode} failed in ONNX Runtime (code ${error}).` : String(error);
     postMessage({ type: 'error', message });
+  } finally {
+    working = false;
   }
 };

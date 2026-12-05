@@ -43,4 +43,12 @@ Demucs code is MIT, but its pretrained weights have unresolved public-use permis
 
 ## Status
 
-Planning only. HTDemucs remote reconstruction exists already. Remote Mega 53/SCNet reconstruction, browser CORS verification, parity testing, deployment workflow and Pages publication are not yet completed.
+The first implementation is an HTDemucs 6s pilot. The static build audits the graph and its
+initializer mapping and allows only the reviewed site files. The browser downloads the pinned
+author checkpoint on first use, verifies it before reconstruction and on cache reuse, and offers
+verified manual import if the download fails. The pilot has an independent byte-for-byte tensor
+check and a Chromium parity test under a project subdirectory. Build with
+`python scripts/build_static.py --remote-only` after preparing the reference and browser graph.
+
+Remote Mega 53 and SCNet reconstruction are outside this pilot. Public Pages deployment remains
+gated on validation and licensing review.

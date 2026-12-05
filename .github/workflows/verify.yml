@@ -39,11 +39,6 @@ jobs:
       - run: python test/verify_mixer.py
       - run: python test/verify.py --clips fishin vibeace --benchmark
       - run: python test/verify.py --mode native --clips synthetic fishin vibeace --output test/output/native-parity.json
-      - run: python scripts/package.py
-      - uses: actions/upload-artifact@v4
-        with:
-          name: htdemucs-6s-webgpu-offline
-          path: test/output/htdemucs-6s-webgpu.zip
       - uses: actions/upload-artifact@v4
         if: always()
         with:
