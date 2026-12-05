@@ -57,7 +57,7 @@ export async function openSession(mode, modelId = 'htdemucs', modelLoading) {
     if (!response.ok) throw new Error('Model file unavailable. Run scripts/prepare.py first.');
     graph = await response.arrayBuffer();
   }
-  modelLoading?.report({ message: 'Initializing inference…' });
+  modelLoading?.report({ message: 'Initializing inference…', phase: 'initialize' });
   const session = await ort.InferenceSession.create(graph, {
     ...(externalData && { externalData }),
     executionProviders: [gpu ? 'webgpu' : 'wasm'],
