@@ -113,7 +113,13 @@ export async function setupModel(select, backend, status, { remember = false, de
       : select.value === 'mega53'
         ? 'Mega 53 separates five stems; Other is the mixture residual.'
         : (!remoteOnly && (mega.disabled || hybrid.disabled)) ? 'Build optional model assets to enable additional separators.' : '';
-    appendModelLicense(status, select.value);
+    const licenseNotice = document.getElementById('model-license');
+    if (licenseNotice) {
+      licenseNotice.replaceChildren();
+      appendModelLicense(licenseNotice, select.value);
+    } else {
+      appendModelLicense(status, select.value);
+    }
     if (remember && event) {
       try { localStorage.setItem(preferred, select.value); } catch { /* Optional preference. */ }
     }
