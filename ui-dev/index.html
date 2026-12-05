@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Stem Mixer · UI preview</title>
-<link rel="stylesheet" href="./styles.css">
-<script type="module" src="./app.js"></script>
+<link rel="stylesheet" href="./styles.css?v=license-panel-2">
+<script type="module" src="./app.js?v=license-panel-2"></script>
 </head>
 <body>
 <main>
@@ -39,13 +39,14 @@
     </label>
     <div class="row model-choice">
       <label>Separation model
-        <select id="separation-model" disabled aria-describedby="model-status">
+        <select id="separation-model" disabled aria-describedby="model-license model-status">
           <option value="htdemucs">HTDemucs 6s</option>
           <option value="mega53">Mega 53 · six stems</option>
           <option value="hybrid">SCNet-RoFormer + Mega 53 · six stems</option>
         </select>
       </label>
     </div>
+    <p id="model-license" aria-live="polite" aria-atomic="true"><strong>This UI is intended for scientific purposes only.</strong> You are responsible for complying with the license and usage terms of any model you use.</p>
     <p id="model-status"></p>
     <p id="checkpoint-import" hidden>
       <a id="checkpoint-download" target="_blank" rel="noopener noreferrer">Download checkpoint</a>
