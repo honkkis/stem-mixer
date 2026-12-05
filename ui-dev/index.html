@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Stem Mixer · UI preview</title>
-<link rel="stylesheet" href="./styles.css?v=solo-wave-20">
-<script type="module" src="./app.js?v=solo-wave-20"></script>
+<link rel="stylesheet" href="./styles.css?v=export-21">
+<script type="module" src="./app.js?v=export-21"></script>
 </head>
 <body>
 <main>
   <header>
-    <div class="row heading"><h1>Stem Mixer <small class="preview-label">UI preview · v20</small></h1><button id="settings">Settings</button></div>
+    <div class="row heading"><h1>Stem Mixer <small class="preview-label">UI preview · v21</small></h1><button id="settings">Settings</button></div>
     <p>Your audio files, stem separation, and saved stems stay on this device. The mixer sends no audio to external servers.</p>
     <p><strong>For scientific purposes only.</strong> You are responsible for complying with the license and usage terms of any model you use.
     </p>
@@ -104,6 +104,10 @@
         <input id="master" type="range" min="0" max="1" step="0.01">
         <span id="master-value"></span>
       </div>
+    </div>
+    <div class="row export-actions">
+      <button id="export-all" type="button">Export all stems (ZIP)</button>
+      <span id="export-status" role="status"></span>
     </div>
   </section>
   <footer class="credits" aria-label="Model credits and licenses">
