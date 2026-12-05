@@ -58,3 +58,6 @@ and verifies its SHA-256. A manual import is available if that download fails. T
 reuses cached guitar and piano checkpoints from the five-head page. The public HTDemucs pilot
 is intended for scientific purposes only. Both entry pages state the scope, link to the
 maintainer’s weight usage terms, and ask users to follow each model’s license and usage terms.
+
+The main Pages build includes all three models and defaults to HTDemucs. Build it with
+`python scripts/build_static.py --remote-only --all-models` after generating the remote graphs.

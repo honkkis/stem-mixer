@@ -135,8 +135,10 @@ def main():
     variants = parser.add_mutually_exclusive_group()
     variants.add_argument("--mega53-default", action="store_true", help="Include remote Mega 53 and select it by default")
     variants.add_argument("--hybrid-default", action="store_true", help="Include the remote hybrid and select it by default")
+    variants.add_argument("--all-models", action="store_true", help="Include all remote models with HTDemucs as the default")
     args = parser.parse_args()
-    remote_models = tuple(REMOTE_SOURCES) if args.hybrid_default else ("mega53",) if args.mega53_default else ()
+    hybrid_available = args.hybrid_default or args.all_models
+    remote_models = tuple(REMOTE_SOURCES) if hybrid_available else ("mega53",) if args.mega53_default else ()
     if remote_models and not (args.remote_only or args.verify_remote):
         parser.error("Remote variants require --remote-only or --verify-remote")
     if args.verify_remote:
@@ -196,7 +198,8 @@ def main():
     (SITE / "model-source.js").write_text("export const browserWeights = true;\n"
                                          f"export const remoteOnly = {str(args.remote_only).lower()};\n"
                                          f"export const mega53Default = {str(args.mega53_default).lower()};\n"
-                                         f"export const hybridDefault = {str(args.hybrid_default).lower()};\n")
+                                         f"export const hybridDefault = {str(args.hybrid_default).lower()};\n"
+                                         f"export const hybridAvailable = {str(hybrid_available).lower()};\n")
     (SITE / ".nojekyll").touch()
     if args.remote_only:
         verify_inventory(remote_models)

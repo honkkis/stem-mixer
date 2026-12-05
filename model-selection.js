@@ -1,5 +1,5 @@
 import { clearCheckpointCache } from './checkpoint-cache.js';
-import { hybridDefault, mega53Default, remoteOnly } from './model-source.js';
+import { hybridAvailable, hybridDefault, mega53Default, remoteOnly } from './model-source.js';
 
 const defaults = new WeakMap();
 
@@ -13,7 +13,7 @@ export function modelFileLabel(filename, model = 'htdemucs') {
 export async function setupModel(select, backend, status, { remember = false, defaultModel = 'htdemucs' } = {}) {
   const variant = hybridDefault ? 'hybrid' : mega53Default ? 'mega53' : null;
   const preferred = variant ? `stem-separation:${variant}:model` : 'stem-separation:model';
-  if (variant) defaultModel = variant;
+  if (remoteOnly) defaultModel = variant ?? 'htdemucs';
   const mega = select.querySelector('[value="mega53"]');
   const hybrid = select.querySelector('[value="hybrid"]');
   async function manifestFor(id) {
@@ -22,7 +22,7 @@ export async function setupModel(select, backend, status, { remember = false, de
   }
 
   const allModels = ['mega53', 'mega53-gp', 'scnet-roformer'];
-  const modelIds = !remoteOnly || hybridDefault ? allModels : mega53Default ? ['mega53'] : [];
+  const modelIds = !remoteOnly || hybridAvailable ? allModels : mega53Default ? ['mega53'] : [];
   const [megaManifest, guitarPiano, scnet] = await Promise.all(modelIds.map(manifestFor));
   const remote = (manifest, count) => manifest?.format === 'pytorch-zip-v1' && manifest.tensors?.length &&
     Object.keys(manifest.checkpoints ?? {}).length === count;
@@ -31,8 +31,8 @@ export async function setupModel(select, backend, status, { remember = false, de
   hybrid.disabled = !((guitarPiano?.files?.length || remote(guitarPiano, 2)) &&
                       (scnet?.files?.length || remote(scnet, 1)));
   if (remoteOnly) {
-    mega.hidden = !variant;
-    hybrid.hidden = !hybridDefault;
+    mega.hidden = !(hybridAvailable || mega53Default);
+    hybrid.hidden = !hybridAvailable;
   }
   const downloadMB = remoteMega ? Math.round(Object.values(megaManifest.checkpoints)
     .reduce((sum, source) => sum + source.bytes, 0) / 1e6) : 180;

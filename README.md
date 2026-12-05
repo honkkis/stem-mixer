@@ -4,6 +4,8 @@
 [Open the Mega 53 mixer](https://honkkis.github.io/stem-mixer/mega53/) ·
 [Open the SCNet-RoFormer + Mega 53 mixer](https://honkkis.github.io/stem-mixer/hybrid/)
 
+The main mixer offers all three models and defaults to HTDemucs 6s. The separate links have their own defaults.
+
 A local web app that splits mono or stereo music into drums, bass, other, vocals, guitar, and piano. It plays the resulting stems and exports 44.1 kHz stereo float WAVs. Audio processing runs in a browser worker. Native CPU inference, when installed, runs on the same device through the loopback server.
 
 ## Static browser-weight build
