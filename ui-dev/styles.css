@@ -83,10 +83,39 @@ button:not(:disabled):hover { border-color: #daf69f; }
 .loop-controls label { display: flex; align-items: center; flex: 1 1 15rem; min-width: 0; gap: .45rem; font-size: .85rem; }
 .loop-controls input { flex: 1; min-width: 3rem; }
 .loop-controls output { min-width: 5.2rem; text-align: right; white-space: nowrap; }
-#channels { gap: .5rem; }
-#stems { flex: 6 0 auto; display: grid; grid-template-columns: repeat(6, minmax(5rem, 1fr)); }
-.stem { min-width: 5rem; gap: .35rem; }
-.master-strip { flex: 1 0 5rem; }
+/* Seven equal-width strips, with proportional fader caps. */
+#channels { display: grid; grid-template-columns: repeat(7, minmax(5rem, 1fr)); gap: .5rem; }
+#stems { display: contents; }
+.stem { min-width: 5rem; gap: .35rem; container-type: inline-size; }
+.stem input[type=range] {
+  --fader-width: clamp(1.6rem, 65cqi, 6rem);
+  width: 65%;
+  width: var(--fader-width);
+  cursor: ns-resize;
+  appearance: none;
+  -webkit-appearance: none;
+  background: linear-gradient(#111715, #111715) center / 24% 100% no-repeat;
+  border-radius: .35rem;
+}
+.stem input[type=range]::-webkit-slider-runnable-track {
+  width: 100%; height: 100%; background: transparent;
+}
+.stem input[type=range]::-webkit-slider-thumb {
+  appearance: none; -webkit-appearance: none;
+  width: var(--fader-width); height: .95rem;
+  border: 1px solid var(--stem-color, #daf69f);
+  border-radius: .25rem;
+  background: linear-gradient(to bottom, #52665a 0 43%, var(--stem-color, #daf69f) 43% 57%, #52665a 57%);
+}
+.stem input[type=range]::-moz-range-track {
+  width: 100%; height: 100%; background: transparent;
+}
+.stem input[type=range]::-moz-range-thumb {
+  width: calc(var(--fader-width) - 2px); height: .85rem;
+  border: 1px solid var(--stem-color, #daf69f);
+  border-radius: .25rem;
+  background: linear-gradient(to bottom, #52665a 0 43%, var(--stem-color, #daf69f) 43% 57%, #52665a 57%);
+}
 .credits { color: #b8c3bb; font-size: .8rem; border-top: 1px solid #37463d; margin-top: .9rem; padding-top: .45rem; }
 .credits p { margin: .2rem 0; }
 @media (max-width: 760px) {
