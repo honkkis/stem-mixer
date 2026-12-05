@@ -78,9 +78,9 @@ def verify_template(folder, audit_path, *, model="browser"):
     source_fields = {"url", "bytes", "sha256", "filename", "label"}
     for source in sources.values():
         scnet = model == "scnet-roformer"
-        permitted = source_fields | {"localOnly"} if scnet else source_fields
+        permitted = source_fields | {"downloadUrl"} if scnet else source_fields
         host = r"github\.com/ZFTurbo/Music-Source-Separation-Training/releases/download/" if scnet else r"huggingface\.co/"
-        if (set(source) != permitted or (scnet and source.get("localOnly") is not True) or
+        if (set(source) != permitted or (scnet and source["downloadUrl"] != "https://gh-proxy.org/" + source["url"]) or
             not re.fullmatch(rf"https://{host}[^?]+", source["url"]) or
             not re.fullmatch(r"[a-f0-9]{64}", source["sha256"]) or not 0 < source["bytes"] <= 128 * 1024**2):
             raise ValueError(f"{model}: unexpected checkpoint source.")

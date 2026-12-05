@@ -195,11 +195,12 @@ The benchmark browser exposed no hardware WebGPU adapter. Both GPU modes still n
 ## SCNet-RoFormer + Mega 53 (experimental six-stem hybrid)
 
 The [hybrid mixer](https://honkkis.github.io/stem-mixer/hybrid/) selects the combination
-on first visit. The first run prompts you to download and import the pinned SCNet checkpoint
-from its upstream GitHub release. The browser verifies the file against its SHA-256 and caches
-it. The guitar and piano checkpoints download automatically from Hugging Face and share the
-same cache as the five-head Mega 53 page. The two Mega 53 heads share one transformer pass.
-SCNet has a separate pass for vocals, bass, and drums. The browser runs both sequentially.
+on first visit. The first run downloads the pinned SCNet checkpoint through
+[GH-Proxy](https://gh-proxy.com/en/docs/quick-start), which serves the upstream GitHub release
+with cross-origin access. The browser verifies the release file's SHA-256 and caches it.
+The guitar and piano checkpoints download from Hugging Face and share the same cache as the
+five-head Mega 53 page. The two Mega 53 heads share one transformer pass. SCNet has a
+separate pass for vocals, bass, and drums. The browser runs both sequentially.
 
 To build this variant after generating HTDemucs's browser files:
 

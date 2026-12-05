@@ -20,6 +20,7 @@ COMMIT = "1ad1194b6f99aa367087e2ea9102d304cc46517b"
 SOURCE = "https://raw.githubusercontent.com/ZFTurbo/Music-Source-Separation-Training/" + COMMIT + "/models/scnet_roformer/scnet_roformer.py"
 SOURCE_BLOB = "77d4193d63ba8fd55b3f1852ffd75ced8093bcc9"
 RELEASE = "https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/download/v1.0.24/"
+DOWNLOAD_PROXY = "https://gh-proxy.org/"
 NAME = "scnet_roformer_fp16_musdb_moises_sdr_9.3759"
 CHECKPOINT_SHA256 = "34e1d65708d77491012aeeda3c0a84a6e8da67bc967c75bc2fabcb7ed541f3cb"
 STEMS = ("vocals", "bass", "drums")
@@ -67,9 +68,10 @@ def load_model(*, remote=False):
     assert model.nfft == 4096 and model.hop_length == 1024 and model.audio_channels == 2
     assert all(name in model.sources for name in STEMS)
     if remote:
-        source = {"url": RELEASE + NAME + ".ckpt", "filename": NAME + ".ckpt",
+        url = RELEASE + NAME + ".ckpt"
+        source = {"url": url, "downloadUrl": DOWNLOAD_PROXY + url, "filename": NAME + ".ckpt",
                   "bytes": checkpoint.stat().st_size, "sha256": CHECKPOINT_SHA256,
-                  "label": "SCNet-RoFormer", "localOnly": True}
+                  "label": "SCNet-RoFormer"}
         return model, upstream, state, source
     return model, upstream
 

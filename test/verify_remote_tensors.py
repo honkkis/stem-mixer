@@ -19,10 +19,9 @@ import { reconstructModel } from './browser-model.js';
 const [manifestPath, outputPath, ...sourcePaths] = process.argv.slice(1);
 const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
 const sources = Object.values(manifest.checkpoints ?? { htdemucs: manifest.checkpoint });
-const paths = new Map(sources.map((source, i) => [source.url, sourcePaths[i]]));
+const paths = new Map(sources.map((source, i) => [source.downloadUrl ?? source.url, sourcePaths[i]]));
 const [{ data }] = await reconstructModel(manifest, {
   request: async url => new Response(await readFile(paths.get(url))),
-  importFile: async source => new Blob([await readFile(paths.get(source.url))]),
 });
 await writeFile(outputPath, data);
 """

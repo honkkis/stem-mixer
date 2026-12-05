@@ -2,14 +2,13 @@
 import argparse
 from contextlib import nullcontext
 import os
-import re
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 
 from playwright.sync_api import expect, sync_playwright
 
-from verify_browser_weights import ROOT, make_audio, site
+from verify_browser_weights import make_audio, site
 
 CHECKPOINT_HOST = "https://huggingface.co/noblebarkrr/BS-Roformer-MVSep-Mega-53-stems/resolve/"
 
@@ -47,17 +46,6 @@ def main():
         page.locator("#backend").select_option(args.mode)
         page.keyboard.press("Escape")
         page.locator("#file").set_input_files(audio)
-        if args.model == "hybrid":
-            checkpoint = page.locator("#checkpoint-import")
-            expect(checkpoint).to_be_visible(timeout=30_000)
-            expect(page.locator("#checkpoint-download")).to_have_attribute("href", re.compile(
-                r"^https://github\.com/ZFTurbo/Music-Source-Separation-Training/releases/download/"))
-            page.locator("#checkpoint-file").set_input_files({
-                "name": "wrong.ckpt", "mimeType": "application/octet-stream", "buffer": b"wrong",
-            })
-            expect(page.locator("#status")).to_contain_text("checkpoint size mismatch")
-            page.locator("#checkpoint-file").set_input_files(ROOT / "models/scnet-roformer-source/model.ckpt")
-            print("Rejected the wrong SCNet file and imported the pinned checkpoint.", flush=True)
         expect(page.locator("#cancel")).to_be_hidden(timeout=360_000)
         assert page.locator("#stems .stem").count() == 6, page.locator("#status").inner_text()
         result = page.evaluate("""async input => {
@@ -85,13 +73,17 @@ def main():
         expected = 2 if args.model == "hybrid" else 5
         assert len(downloads) == len(set(downloads)) == expected, downloads
         if args.model == "hybrid":
+            checkpoint_requests = [url for _, url in requests if url.startswith(
+                "https://gh-proxy.org/https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/download/")]
+            assert len(checkpoint_requests) == 1, checkpoint_requests
+            assert checkpoint_requests[0].endswith("scnet_roformer_fp16_musdb_moises_sdr_9.3759.ckpt")
             assert {url.rsplit("/", 1)[-1] for url in downloads} == {
                 "bs_mega_53stem_guitar_mvsep.ckpt", "bs_mega_53stem_piano_mvsep.ckpt",
             }
         assert all(method == "GET" and "/native/" not in url for method, url in requests)
         hosted = [url for _, url in requests if url.startswith(origin + "/models/")]
         assert all(url.endswith(("/graph.onnx.gz", "/weights.json")) for url in hosted), hosted
-        print(f"Downloaded {expected} upstream checkpoints and saved six {args.mode} stems. "
+        print(f"Downloaded {expected + (args.model == 'hybrid')} checkpoints and saved six {args.mode} stems. "
               f"Peak mixture error: {result['peak']:.2g}.", flush=True)
 
         selector.select_option("htdemucs")
