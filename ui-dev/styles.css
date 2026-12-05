@@ -147,13 +147,16 @@ button:not(:disabled):hover { border-color: #daf69f; }
   .stem > button { padding-inline: .2rem; }
 }
 
-/* Keep all six stems and Master visible on portrait phone screens. */
-@media (max-width: 480px) {
+
+/* Phone layouts must not depend on minimum content widths or browser text inflation. */
+@media (max-width: 600px) {
+  :root { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   body { margin: 0; }
-  main { padding-inline: .5rem; }
-  #mixer { min-width: 0; padding-inline: .45rem; }
+  main { width: 100%; min-width: 0; padding-inline: .5rem; }
+  section, #mixer { min-width: 0; max-width: 100%; }
+  #mixer { padding-inline: .4rem; }
   #channels {
-    grid-template-columns: repeat(7, minmax(2.4rem, 1fr));
+    grid-template-columns: repeat(7, minmax(0, 1fr));
     gap: 2px;
     padding-inline: 0;
   }
@@ -163,7 +166,13 @@ button:not(:disabled):hover { border-color: #daf69f; }
     width: 100%;
   }
   .stem > label, .stem > output, .stem > span, .stem > button {
-    font-size: .68rem;
+    font-size: clamp(9px, 2.65vw, 12px);
+    line-height: 1.25;
   }
-  .stem > button { padding-inline: 2px; }
+  .stem > label { white-space: normal; overflow-wrap: anywhere; text-align: center; }
+  .stem > button { padding-inline: 1px; }
+  .track-heading > *, #checkpoint-import, #model-status { max-width: 100%; overflow-wrap: anywhere; }
+  .model-choice label, .projects-panel label { min-width: 0; }
+  .model-choice select, #projects { flex: 1 1 100%; width: 100%; min-width: 0; max-width: 100%; }
+  #checkpoint-file { max-width: 100%; }
 }
