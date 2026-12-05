@@ -102,6 +102,9 @@ button:not(:disabled):hover { border-color: #daf69f; }
   border: 0;
   justify-self: center;
   cursor: ns-resize;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
   appearance: none;
   -webkit-appearance: none;
   background:
