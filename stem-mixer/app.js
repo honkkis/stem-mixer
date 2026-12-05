@@ -149,9 +149,9 @@ async function persist() {
   $('mixer').inert = true;
   try {
     await saveProject(current, pending);
-  } catch {
+  } catch (error) {
     $('save').hidden = false;
-    status('Project is playable. Saving failed. Free browser storage and retry.');
+    status(`The project is playable, but saving failed. ${error?.message ?? String(error)}`);
     return;
   } finally {
     $('mixer').inert = false;
@@ -218,17 +218,19 @@ async function start(selected) {
     navigator.storage?.persist?.().catch(() => {});
     job.worker = new Worker(new URL('../worker.js', import.meta.url), { type: 'module' });
     job.worker.onerror = event => fail(job, event.message || 'Separation worker failed.');
+    job.worker.onmessageerror = () => fail(job, 'Could not read the separation worker response.');
     job.worker.onmessage = async ({ data }) => {
       if (task !== job) return;
-      if (modelLoading.receive(data, job.worker)) return;
-      if (data.type === 'status') status(data.message);
-      if (data.type === 'progress') {
-        $('progress').hidden = false;
-        $('progress').value = data.fraction;
-        status(`Separating… ${Math.round(data.fraction * 100)}%`);
-      }
-      if (data.type === 'error') fail(job, data.message);
-      if (data.type === 'result') {
+      try {
+        if (data.type !== 'progress') {
+          clearInterval(job.progressTimer);
+          job.progressTimer = undefined;
+        }
+        if (modelLoading.receive(data, job.worker)) return;
+        if (data.type === 'status') status(data.message);
+        if (data.type === 'progress') showProgress(job, data);
+        if (data.type === 'error') fail(job, data.message);
+        if (data.type !== 'result') return;
         const project = {
           id: crypto.randomUUID(), name: selected.name, createdAt: Date.now(), backend: job.backend, model: job.model,
           frames, sampleRate: RATE, duration: frames / RATE,
@@ -236,34 +238,48 @@ async function start(selected) {
         };
         busy(true);
         status('Saving stems…');
-        try {
-          const { channels } = data;
-          if (channels.length !== STEMS.length * 2 || channels.some(samples => samples.length !== frames)) {
-            throw new Error('Separation returned misaligned stems.');
-          }
-          const buffers = [];
-          const blobs = [];
-          for (let i = 0; i < channels.length; i += 2) {
-            buffers.push(audioBuffer(channels[i], channels[i + 1]));
-            blobs.push(wave(channels[i], channels[i + 1]));
-          }
-          pending = blobs;
-          showProject(project, buffers);
-          $('projects').value = '';
-          await persist();
-          finish();
-        } catch (error) {
-          fail(job, error.message);
+        const { channels } = data;
+        if (channels.length !== STEMS.length * 2 || channels.some(samples => samples.length !== frames)) {
+          throw new Error('Separation returned misaligned stems.');
         }
+        const buffers = [];
+        const blobs = [];
+        for (let i = 0; i < channels.length; i += 2) {
+          buffers.push(audioBuffer(channels[i], channels[i + 1]));
+          blobs.push(wave(channels[i], channels[i + 1]));
+        }
+        pending = blobs;
+        showProject(project, buffers);
+        $('projects').value = '';
+        await persist();
+        finish();
+      } catch (error) {
+        fail(job, error?.message ?? String(error));
       }
     };
     job.worker.postMessage({ action: 'separate', mode: job.backend, model: job.model, left, right }, [left.buffer, right.buffer]);
   } catch (error) {
-    fail(job, error.message);
+    fail(job, error?.message ?? String(error));
   }
 }
 
+function showProgress(job, { fraction, label = 'Separating' }) {
+  job.inferenceStarted ??= performance.now();
+  const backend = job.backend === 'webgpu-fp32' ? 'WebGPU' : 'WASM';
+  const percent = Math.floor(fraction * 100);
+  const render = () => {
+    const seconds = Math.floor((performance.now() - job.inferenceStarted) / 1000);
+    status(`${label} · ${backend} · ${percent}% · ${seconds}s elapsed`);
+  };
+  $('progress').hidden = false;
+  $('progress').value = fraction;
+  clearInterval(job.progressTimer);
+  render();
+  job.progressTimer = setInterval(render, 1000);
+}
+
 function finish() {
+  clearInterval(task?.progressTimer);
   task?.worker?.terminate();
   task = undefined;
   busy(false);
@@ -481,8 +497,8 @@ async function initialize() {
     let last;
     try { last = localStorage.getItem(lastKey); } catch { /* Optional preference. */ }
     if (projects.some(project => project.id === last)) await openProject(last);
-  } catch {
-    status('Saved projects are unavailable. You can still separate and mix an MP3.');
+  } catch (error) {
+    status(`Mixer setup failed. ${error?.message ?? String(error)}`);
   } finally {
     busy(false);
   }

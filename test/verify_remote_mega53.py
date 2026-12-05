@@ -46,6 +46,13 @@ def main():
         page.locator("#backend").select_option(args.mode)
         page.keyboard.press("Escape")
         page.locator("#file").set_input_files(audio)
+        if args.model == "hybrid":
+            expect(page.locator("#status")).to_contain_text("SCNet-RoFormer ·", timeout=60_000)
+            expect(page.locator("#progress")).to_be_visible()
+            page.wait_for_function("""() =>
+              /SCNet-RoFormer · .* · [1-9][0-9]*s elapsed/.test(document.querySelector('#status').textContent)
+            """, timeout=15_000)
+            expect(page.locator("#status")).to_contain_text("Mega 53 guitar and piano ·", timeout=180_000)
         expect(page.locator("#cancel")).to_be_hidden(timeout=360_000)
         assert page.locator("#stems .stem").count() == 6, page.locator("#status").inner_text()
         result = page.evaluate("""async input => {
@@ -91,6 +98,12 @@ def main():
         expect(selector).to_be_enabled()
         expect(selector).to_have_value("htdemucs")
         expect(page.locator("#stems .stem")).to_have_count(6)
+        if args.model == "hybrid":
+            selector.select_option("hybrid")
+            page.route("**/models/scnet-roformer/graph.onnx.gz", lambda route: route.abort())
+            page.locator("#file").set_input_files(audio)
+            expect(page.locator("#status")).to_contain_text(f"SCNet-RoFormer failed on {args.mode}.")
+            expect(page.locator("#retry")).to_be_visible()
         browser.close()
 
 

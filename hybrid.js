@@ -27,19 +27,32 @@ export function combineStems(left, right, sc, mega) {
 export async function separateHybrid({ mode, modelLoading }, left, right, progress = () => {}) {
   const started = performance.now();
   // Sequential sessions: never hold both models' GPU weights/activations at once.
-  async function component(id, run, start) {
-    const active = await openSession(mode, id, modelLoading);
+  async function component(id, label, run, start) {
     try {
-      return await run(active, left, right, fraction => progress(start + 0.5 * fraction));
-    } finally {
-      await active.session.release();
+      const loading = modelLoading && {
+        ...modelLoading,
+        report(detail) {
+          if (detail.phase === 'initialize') progress(start, `Initializing ${label}`);
+          else modelLoading.report(detail);
+        },
+      };
+      progress(start, `Loading ${label}`);
+      const active = await openSession(mode, id, loading);
+      try {
+        progress(start, label);
+        return await run(active, left, right, fraction => progress(start + 0.5 * fraction, label));
+      } finally {
+        await active.session.release();
+      }
+    } catch (error) {
+      const detail = typeof error === 'number' ? `ONNX Runtime code ${error}` : error?.message ?? String(error);
+      throw new Error(`${label} failed on ${mode}. ${detail}`, { cause: error });
     }
   }
-  const sc = await component('scnet-roformer', separateSCNet, 0);
-  progress(0.5);
-  const mega = await component('mega53-gp', separateMega53, 0.5);
+  const sc = await component('scnet-roformer', 'SCNet-RoFormer', separateSCNet, 0);
+  const mega = await component('mega53-gp', 'Mega 53 guitar and piano', separateMega53, 0.5);
   const channels = combineStems(left, right, sc.channels, mega.channels);
-  progress(1);
+  progress(1, 'Combining stems');
   return { channels, inferenceMs: sc.inferenceMs + mega.inferenceMs,
     elapsedMs: performance.now() - started, audioSeconds: left.length / RATE };
 }
