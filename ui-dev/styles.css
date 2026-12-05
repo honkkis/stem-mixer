@@ -21,7 +21,7 @@ button[aria-pressed="true"], #play { color: #182118; background: #daf69f; }
 input[type=range], progress { accent-color: #daf69f; }
 #seek { min-width: 8rem; flex: 1; }
 #stems { display: grid; gap: .5rem; }
-.stem { display: grid; grid-template-columns: 5rem minmax(3rem,1fr) auto; align-items: center; gap: .75rem; padding: .45rem .55rem; background: #222f27; border-radius: .4rem; }
+.stem { display: grid; grid-template-columns: 5rem minmax(3rem,1fr) auto; align-items: center; gap: .75rem; padding: .45rem .55rem; background: #29372e; border-radius: .4rem; }
 .stem input { width: 100%; }
 h2 { overflow-wrap: anywhere; }
 a { color: #daf69f; }
@@ -32,7 +32,7 @@ dialog::backdrop { background: #000a; }
 #stems { display: flex; gap: .5rem; margin: 0; }
 .stem { display: grid; grid-template-columns: 1fr; grid-template-rows: auto 8rem auto auto; justify-items: center; gap: .4rem; min-width: 5rem; padding: .6rem; border-top: 3px solid var(--stem-color, #daf69f); }
 .stem input[type=range] { writing-mode: vertical-lr; direction: rtl; width: 1.5rem; height: 8rem; accent-color: var(--stem-color, #daf69f); }
-.master-strip { background: #304035; }
+.master-strip { background: #37483b; }
 #timeline { position: relative; height: 10rem; background: #111715; margin-top: .7rem; overflow: hidden; touch-action: none; }
 #waveforms { width: 100%; height: 100%; display: block; }
 #region, #playhead, .loop-handle { position: absolute; top: 0; bottom: 0; }
@@ -46,11 +46,11 @@ dialog::backdrop { background: #000a; }
 
 /* Compact, responsive mixer workspace */
 :root { font: 15px/1.45 system-ui, sans-serif; }
-main { max-width: 90rem; padding: clamp(.85rem, 2.5vw, 2rem); }
+main { max-width: 82rem; padding: clamp(.85rem, 2.5vw, 2rem); }
 h1 { font-size: clamp(2rem, 4vw, 3rem); line-height: 1.1; }
 header p { margin: .35rem 0; font-size: .88rem; }
 header p + p { color: #b8c3bb; }
-section { margin-top: .75rem; padding: .8rem 1rem; }
+section { margin-top: 1rem; padding: 1rem 1.25rem; background: #222d27; border-color: #405047; }
 .workspace-controls { display: flex; flex-direction: column; align-items: stretch; gap: 0; }
 .workspace-controls > section { width: 100%; min-width: 0; }
 .file-panel #drop { width: 100%; }
@@ -128,7 +128,7 @@ button:not(:disabled):hover { border-color: #daf69f; }
 .credits { color: #b8c3bb; font-size: .8rem; border-top: 1px solid #37463d; margin-top: .9rem; padding-top: .45rem; }
 .credits p { margin: .2rem 0; }
 @media (max-width: 760px) {
-  section { padding: .7rem; }
+  section { padding: .85rem; }
   #seek { min-width: 4rem; }
   .projects-panel label { flex-basis: 12rem; }
 }
@@ -136,7 +136,7 @@ button:not(:disabled):hover { border-color: #daf69f; }
 .preview-label { font-size: .75rem; font-weight: 500; letter-spacing: 0; color: #b8c3bb; vertical-align: middle; }
 
 /* Keep the selected model license directly below the selector. */
-#model-license { margin: .45rem 0 .4rem; padding: .5rem .65rem; border-left: 2px solid #77897d; background: #222f27; color: #d3ded5; font-size: .85rem; overflow-wrap: anywhere; }
+#model-license { margin: .45rem 0 .4rem; padding: .5rem .65rem; border-left: 2px solid #77897d; background: #29372e; color: #d3ded5; font-size: .85rem; overflow-wrap: anywhere; }
 #model-license strong { color: #ecefea; }
 
 /* Compact channel controls at small strip widths. */
