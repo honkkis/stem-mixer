@@ -10,6 +10,53 @@ export function modelFileLabel(filename, model = 'htdemucs') {
   return name ? `${filename} [${name}]` : filename;
 }
 
+const modelLicenses = {
+  htdemucs: {
+    text: 'HTDemucs 6s: MIT-licensed source code; the pretrained weights were provided for scientific purposes. The code license does not establish unrestricted rights to the weights.',
+    links: [
+      ['Code license', 'https://github.com/facebookresearch/demucs/blob/main/LICENSE'],
+      ['Weight usage terms', 'https://github.com/facebookresearch/demucs/issues/327']
+    ]
+  },
+  mega53: {
+    text: 'Mega 53: MIT-licensed weights, as confirmed by the author. The author does not hold copyright to all training audio; the weight license does not guarantee rights to that audio.',
+    links: [
+      ['Weight license and training-data statement', 'https://github.com/ZFTurbo/Music-Source-Separation-Training/issues/245'],
+      ['MIT license', 'https://github.com/ZFTurbo/Music-Source-Separation-Training/blob/main/LICENSE']
+    ]
+  },
+  hybrid: {
+    text: 'SCNet-RoFormer: MIT license declared in the model release. Mega 53: MIT-licensed weights, as confirmed by the author. These licenses do not guarantee rights to the training audio; the datasets have separate usage terms.',
+    links: [
+      ['SCNet-RoFormer release and license', 'https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/tag/v1.0.24'],
+      ['Mega 53 weight license and training-data statement', 'https://github.com/ZFTurbo/Music-Source-Separation-Training/issues/245'],
+      ['MIT license', 'https://github.com/ZFTurbo/Music-Source-Separation-Training/blob/main/LICENSE']
+    ]
+  }
+};
+
+function appendModelLicense(status, model) {
+  const license = modelLicenses[model];
+  if (!license) return;
+  if (status.textContent) status.append(document.createElement('br'));
+  const label = document.createElement('strong');
+  label.textContent = 'License: ';
+  status.append(label, license.text, ' ');
+  for (const [index, [title, url]] of license.links.entries()) {
+    if (index) status.append(' · ');
+    const link = document.createElement('a');
+    link.href = url;
+    link.textContent = title;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    status.append(link);
+  }
+  status.append(document.createElement('br'));
+  const warning = document.createElement('strong');
+  warning.textContent = 'This UI is intended for scientific purposes only.';
+  status.append(warning, ' You are responsible for complying with the license and usage terms of any model you use.');
+}
+
 export async function setupModel(select, backend, status, { remember = false, defaultModel = 'htdemucs' } = {}) {
   const variant = hybridDefault ? 'hybrid' : mega53Default ? 'mega53' : null;
   const preferred = variant ? `stem-separation:${variant}:model` : 'stem-separation:model';
@@ -66,6 +113,7 @@ export async function setupModel(select, backend, status, { remember = false, de
       : select.value === 'mega53'
         ? 'Mega 53 separates five stems; Other is the mixture residual.'
         : (!remoteOnly && (mega.disabled || hybrid.disabled)) ? 'Build optional model assets to enable additional separators.' : '';
+    appendModelLicense(status, select.value);
     if (remember && event) {
       try { localStorage.setItem(preferred, select.value); } catch { /* Optional preference. */ }
     }
