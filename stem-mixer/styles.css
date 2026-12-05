@@ -89,11 +89,11 @@ button:not(:disabled):hover { border-color: #daf69f; }
 #stems { display: contents; }
 .stem { min-width: 0; grid-template-columns: minmax(0, 1fr); gap: .35rem; padding-inline: .85rem; container-type: inline-size; overflow: hidden; }
 .stem input[type=range] {
-  --fader-width: 3rem;
-  --fader-width: min(60cqi, 5.5rem);
+  --fader-width: 2.4rem;
+  --fader-width: clamp(1.6rem, 42cqi, 3.2rem);
   --fader-fill: 0%;
   --fader-thumb-height: 1.8rem;
-  width: 60%;
+  width: 42%;
   width: var(--fader-width);
   max-width: 100%;
   min-width: 0;
