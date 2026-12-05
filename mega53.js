@@ -1,6 +1,6 @@
 import FFT from './node_modules/fft.js/lib/fft.js';
 import { RATE, STEMS } from './dsp.js';
-import { digest, half } from './browser-model.js';
+import { digest, half, loadBrowserModel } from './browser-model.js';
 
 const assetsFor = id => new URL(`./models/${id}/`, import.meta.url);
 const SIZE = 2048;
@@ -20,11 +20,10 @@ async function fetchAsset(name, id) {
   return response;
 }
 
-export async function loadMega53(id = 'mega53') {
-  const [graph, manifest] = await Promise.all([
-    fetchAsset('graph.onnx', id).then(response => response.arrayBuffer()),
-    fetchAsset('weights.json', id).then(response => response.json()),
-  ]);
+export async function loadMega53(id = 'mega53', options) {
+  const manifest = await fetchAsset('weights.json', id).then(response => response.json());
+  if (manifest.format === 'pytorch-zip-v1') return loadBrowserModel(options, { id, manifest });
+  const graph = await fetchAsset('graph.onnx', id).then(response => response.arrayBuffer());
   const externalData = [];
   for (const { file, bytes, sha256 } of manifest.files) {
     const data = await fetchAsset(file, id).then(response => response.arrayBuffer());

@@ -5,7 +5,7 @@ import { Mixer } from './mixer.js';
 import { deleteProject, getProject, listProjects, saveProject, saveSettings } from './projects.js';
 
 import { modelFileLabel, modelLoadControls, setupModel } from '../model-selection.js';
-import { browserWeights } from '../model-source.js';
+import { browserWeights, hybridDefault, mega53Default } from '../model-source.js';
 
 const $ = id => document.getElementById(id);
 const status = message => { $('status').textContent = message; };
@@ -149,9 +149,9 @@ async function persist() {
   $('mixer').inert = true;
   try {
     await saveProject(current, pending);
-  } catch {
+  } catch (error) {
     $('save').hidden = false;
-    status('Project is playable. Saving failed. Free browser storage and retry.');
+    status(`The project is playable, but saving failed. ${error?.message ?? String(error)}`);
     return;
   } finally {
     $('mixer').inert = false;
@@ -216,27 +216,59 @@ async function start(selected) {
       return;
     }
     navigator.storage?.persist?.().catch(() => {});
-    job.worker = new Worker(new URL('../worker.js', import.meta.url), { type: 'module' });
-    job.worker.onerror = event => fail(job, event.message || 'Separation worker failed.');
-    job.worker.onmessage = async ({ data }) => {
-      if (task !== job) return;
-      if (modelLoading.receive(data, job.worker)) return;
-      if (data.type === 'status') status(data.message);
-      if (data.type === 'progress') {
-        $('progress').hidden = false;
-        $('progress').value = data.fraction;
-        status(`Separating… ${Math.round(data.fraction * 100)}%`);
+    function retryOnWasm(reason) {
+      if (task !== job || job.backend !== 'webgpu-fp32') return;
+      clearTimeout(job.gpuTimer);
+      job.gpuTimer = undefined;
+      clearInterval(job.progressTimer);
+      job.worker.terminate();
+      job.backend = 'wasm';
+      $('backend').value = 'wasm';
+      $('backend-status').textContent = `${reason} Retried this file with WASM.`;
+      status(`${reason} Retrying with WASM…`);
+      try {
+        launch();
+      } catch (error) {
+        fail(job, error?.message ?? String(error));
       }
-      if (data.type === 'error') fail(job, data.message);
-      if (data.type === 'result') {
-        const project = {
-          id: crypto.randomUUID(), name: selected.name, createdAt: Date.now(), backend: job.backend, model: job.model,
-          frames, sampleRate: RATE, duration: frames / RATE,
-          gains: STEMS.map(() => 1), mutes: STEMS.map(() => false), master: 0.9,
-        };
-        busy(true);
-        status('Saving stems…');
+    }
+
+    function launch() {
+      const retryOnGpuFailure = job.model === 'hybrid' && job.backend === 'webgpu-fp32';
+      const worker = job.worker = new Worker(new URL('../worker.js', import.meta.url), { type: 'module' });
+      worker.onerror = event => fail(job, event.message || 'Separation worker failed.');
+      worker.onmessageerror = () => fail(job, 'Could not read the separation worker response.');
+      worker.onmessage = async ({ data }) => {
+        if (task !== job || job.worker !== worker) return;
         try {
+          if (retryOnGpuFailure && data.gpuPhase) {
+            clearTimeout(job.gpuTimer);
+            job.gpuTimer = undefined;
+            if (data.gpuPhase !== 'idle') {
+              const timeout = data.gpuPhase === 'startup' ? 25_000 : 90_000;
+              job.gpuTimer = setTimeout(() => retryOnWasm('WebGPU stopped responding.'), timeout);
+            }
+          }
+          if (data.type !== 'progress') {
+            clearInterval(job.progressTimer);
+            job.progressTimer = undefined;
+          }
+          if (modelLoading.receive(data, job.worker)) return;
+          if (data.type === 'status') status(data.message);
+          if (data.type === 'progress') showProgress(job, data);
+          if (data.type === 'error') {
+            if (retryOnGpuFailure && job.gpuTimer !== undefined) retryOnWasm(data.message);
+            else fail(job, data.message);
+          }
+          if (data.type !== 'result') return;
+          clearTimeout(job.gpuTimer);
+          const project = {
+            id: crypto.randomUUID(), name: selected.name, createdAt: Date.now(), backend: job.backend, model: job.model,
+            frames, sampleRate: RATE, duration: frames / RATE,
+            gains: STEMS.map(() => 1), mutes: STEMS.map(() => false), master: 0.9,
+          };
+          busy(true);
+          status('Saving stems…');
           const { channels } = data;
           if (channels.length !== STEMS.length * 2 || channels.some(samples => samples.length !== frames)) {
             throw new Error('Separation returned misaligned stems.');
@@ -253,17 +285,37 @@ async function start(selected) {
           await persist();
           finish();
         } catch (error) {
-          fail(job, error.message);
+          fail(job, error?.message ?? String(error));
         }
-      }
-    };
-    job.worker.postMessage({ action: 'separate', mode: job.backend, model: job.model, left, right }, [left.buffer, right.buffer]);
+      };
+      const inputs = retryOnGpuFailure ? [left.slice(), right.slice()] : [left, right];
+      worker.postMessage({ action: 'separate', mode: job.backend, model: job.model,
+        left: inputs[0], right: inputs[1] }, inputs.map(input => input.buffer));
+    }
+    launch();
   } catch (error) {
-    fail(job, error.message);
+    fail(job, error?.message ?? String(error));
   }
 }
 
+function showProgress(job, { fraction, label = 'Separating' }) {
+  job.inferenceStarted ??= performance.now();
+  const backend = job.backend === 'webgpu-fp32' ? 'WebGPU' : 'WASM';
+  const percent = Math.floor(fraction * 100);
+  const render = () => {
+    const seconds = Math.floor((performance.now() - job.inferenceStarted) / 1000);
+    status(`${label} · ${backend} · ${percent}% · ${seconds}s elapsed`);
+  };
+  $('progress').hidden = false;
+  $('progress').value = fraction;
+  clearInterval(job.progressTimer);
+  render();
+  job.progressTimer = setInterval(render, 1000);
+}
+
 function finish() {
+  clearInterval(task?.progressTimer);
+  clearTimeout(task?.gpuTimer);
   task?.worker?.terminate();
   task = undefined;
   busy(false);
@@ -455,7 +507,7 @@ async function initialize() {
       navigator.gpu?.requestAdapter().catch(() => null),
     ]);
     if (browserWeights) {
-      $('weights-note').hidden = false;
+      $('weights-note').hidden = mega53Default || hybridDefault;
       $('backend').querySelector('[value=native]').remove();
     }
     if (native) {
@@ -481,8 +533,8 @@ async function initialize() {
     let last;
     try { last = localStorage.getItem(lastKey); } catch { /* Optional preference. */ }
     if (projects.some(project => project.id === last)) await openProject(last);
-  } catch {
-    status('Saved projects are unavailable. You can still separate and mix an MP3.');
+  } catch (error) {
+    status(`Mixer setup failed. ${error?.message ?? String(error)}`);
   } finally {
     busy(false);
   }
