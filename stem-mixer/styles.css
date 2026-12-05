@@ -84,17 +84,19 @@ button:not(:disabled):hover { border-color: #daf69f; }
 .loop-controls input { flex: 1; min-width: 3rem; }
 .loop-controls output { min-width: 5.2rem; text-align: right; white-space: nowrap; }
 /* Seven equal-width strips, with proportional fader caps. */
-#channels { display: grid; grid-template-columns: repeat(7, minmax(5rem, 1fr)); gap: .5rem; }
+#channels { display: grid; grid-template-columns: repeat(7, minmax(6rem, 1fr)); gap: .5rem; }
 #stems { display: contents; }
 .stem { min-width: 5rem; gap: .35rem; container-type: inline-size; }
 .stem input[type=range] {
-  --fader-width: clamp(1.6rem, 65cqi, 6rem);
-  width: 65%;
+  --fader-width: clamp(4.5rem, 90cqi, 9rem);
+  width: 90%;
   width: var(--fader-width);
+  max-width: 100%;
+  margin-inline: 0;
   cursor: ns-resize;
   appearance: none;
   -webkit-appearance: none;
-  background: linear-gradient(#111715, #111715) center / 24% 100% no-repeat;
+  background: linear-gradient(#111715, #111715) center / 72% 100% no-repeat;
   border-radius: .35rem;
 }
 .stem input[type=range]::-webkit-slider-runnable-track {
