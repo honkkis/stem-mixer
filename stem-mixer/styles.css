@@ -124,3 +124,7 @@ button:not(:disabled):hover { border-color: #daf69f; }
   #seek { min-width: 4rem; }
   .projects-panel label { flex-basis: 12rem; }
 }
+
+/* Keep the selected model license directly below the selector. */
+#model-license { margin: .45rem 0 .4rem; padding: .5rem .65rem; border-left: 2px solid #77897d; background: #222f27; color: #d3ded5; font-size: .85rem; overflow-wrap: anywhere; }
+#model-license strong { color: #ecefea; }
