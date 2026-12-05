@@ -4,27 +4,49 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Stem Mixer</title>
-<link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="./stem-mixer/styles.css">
+<script type="module" src="./stem-mixer/app.js"></script>
 </head>
 <body>
 <main>
   <header>
-    <h1>Stem separation</h1>
-    <p>Split a track into drums, bass, other, vocals, guitar, and piano. Audio stays on this device.</p>
+    <div class="row heading"><h1>Stem Mixer</h1><button id="settings">Settings</button></div>
+    <p>Your audio files, stem separation, and saved stems stay on this device. The mixer sends no audio to external servers.</p>
     <p><strong>For scientific purposes only.</strong> You are responsible for complying with the license and usage terms of any model you use.
       <a href="https://github.com/facebookresearch/demucs/issues/327">HTDemucs weight usage terms</a>.
     </p>
     <p id="weights-note" hidden>HTDemucs downloads 54.9 MB of pretrained weights from Hugging Face on first use.</p>
-    <p id="optional-models">Optional hybrid models: <a href="https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/tag/v1.0.24">SCNet-RoFormer (MIT)</a> and <a href="https://github.com/ZFTurbo/Music-Source-Separation-Training/issues/245">Mega 53 (MIT weights)</a>.</p>
+    <p>Model credits · HTDemucs 6s by Simon Rouard, Francisco Massa, and Alexandre Défossez at Meta AI.
+      <a href="https://github.com/facebookresearch/demucs">Demucs</a> ·
+      <a href="https://arxiv.org/abs/2211.08553">Paper</a> ·
+      <a href="https://dl.fbaipublicfiles.com/demucs/hybrid_transformer/5c90dfd2-34c22ccb.th">Checkpoint</a> ·
+      <a href="https://github.com/facebookresearch/demucs/blob/main/LICENSE">MIT code license</a>
+    </p>
+    <p>Mega 53 by Roman Solovyev and MVSep ·
+      <a href="https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/tag/v1.0.21">Checkpoint</a> ·
+      <a href="https://github.com/ZFTurbo/Music-Source-Separation-Training/issues/245">Weights license</a> ·
+      <a href="https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/tag/v1.0.24">SCNet-RoFormer weights and MIT license</a>
+    </p>
+    <p>Stem Mixer · <a href="https://github.com/honkkis">honkkis on GitHub</a></p>
   </header>
-
-  <section aria-label="Input and inference settings">
-    <label class="drop" id="drop">
-      <input type="file" id="audio" accept="audio/*,.wav,.flac,.ogg,.m4a">
-      <span id="filename">Choose an audio file</span>
-      <small>or drop a mono or stereo track here</small>
+  <dialog id="settings-dialog" aria-labelledby="settings-title">
+    <h2 id="settings-title">Settings</h2>
+      <label>Inference backend
+        <select id="backend">
+          <option value="wasm">WASM · FP32</option>
+          <option value="native" hidden disabled>Native CPU · FP32</option>
+          <option value="webgpu-fp32">WebGPU · FP32</option>
+          <option value="webgpu-fp16">WebGPU · mixed FP16</option>
+        </select>
+      </label>
+    <p id="backend-status" role="status"></p>
+    <form method="dialog"><button>Close</button></form>
+  </dialog>
+  <section aria-label="Import">
+    <label id="drop">Drop an MP3 here or choose a file
+      <input id="file" type="file" accept=".mp3,audio/mpeg">
     </label>
-    <div class="controls">
+    <div class="row model-choice">
       <label>Separation model
         <select id="separation-model" disabled aria-describedby="model-status">
           <option value="htdemucs">HTDemucs 6s</option>
@@ -32,17 +54,6 @@
           <option value="hybrid">SCNet-RoFormer + Mega 53 · six stems</option>
         </select>
       </label>
-      <label class="backend">Inference backend
-        <select id="mode">
-          <option value="webgpu-fp32">WebGPU · FP32</option>
-          <option value="webgpu-fp16">WebGPU · mixed FP16</option>
-          <option value="native" hidden disabled>Native CPU · FP32</option>
-          <option value="wasm">WASM · FP32</option>
-        </select>
-      </label>
-      <button id="separate" disabled>Separate</button>
-      <button id="bench" class="secondary" disabled>Benchmark</button>
-      <button id="cancel" class="secondary" hidden>Cancel</button>
     </div>
     <p id="model-status"></p>
     <button id="clear-model-cache" type="button" hidden>Clear downloaded checkpoints</button>
@@ -50,23 +61,52 @@
       <a id="checkpoint-download" target="_blank" rel="noopener noreferrer">Download checkpoint</a>
       <label>Import checkpoint <input id="checkpoint-file" type="file" accept=".safetensors"></label>
     </p>
-    <p id="status" role="status">Select a track to begin.</p>
-    <progress id="progress" aria-label="Download or separation progress" max="1" hidden></progress>
+    <div class="row">
+      <button id="cancel" hidden>Cancel</button>
+      <button id="retry" hidden>Retry</button>
+    </div>
+    <p id="status" role="status">Choose an MP3 to begin.</p>
+    <progress id="progress" max="1" hidden aria-label="Download or separation progress"></progress>
   </section>
+  <section aria-label="Saved projects">
+    <div class="row">
+      <label>Saved projects <select id="projects"><option value="">Choose a project</option></select></label>
+      <button id="delete" disabled>Delete</button>
+      <button id="save" hidden>Retry save</button>
+    </div>
+  </section>
+  <section id="mixer" hidden aria-label="Mixer">
+    <h2 id="track"></h2>
+    <p id="details"></p>
+    <div class="row transport">
+      <button id="play">Play</button>
+      <button id="repeat" aria-pressed="false">Repeat</button>
+      <input id="seek" type="range" min="0" value="0" step="0.01" aria-label="Playback position">
+      <output id="clock"></output>
 
-  <section id="stems" hidden aria-labelledby="stem-heading">
-    <h2 id="stem-heading">Stems</h2>
-    <div id="tracks"></div>
-  </section>
-  <section id="results" hidden aria-labelledby="bench-heading">
-    <div class="title-row"><h2 id="bench-heading">Benchmark</h2><a id="report" download="htdemucs-benchmark.json">Download JSON</a></div>
-    <p id="benchmark-note"></p>
-    <div class="table-wrapper"><table>
-      <thead><tr><th>Backend</th><th>Inference</th><th>End to end</th><th>Real-time factor</th></tr></thead>
-      <tbody id="timings"></tbody>
-    </table></div>
+    </div>
+    <div id="timeline">
+      <canvas id="waveforms" aria-hidden="true"></canvas>
+      <div id="region" hidden></div>
+      <div id="playhead"></div>
+      <span id="loop-handle-start" class="loop-handle" data-bound="start" hidden></span>
+      <span id="loop-handle-end" class="loop-handle" data-bound="end" hidden></span>
+    </div>
+    <div id="legend" aria-label="Waveform legend"></div>
+    <div class="row loop-controls">
+      <label>Loop start <input id="loop-start" type="range" min="0" step="1" aria-describedby="loop-start-time"> <output id="loop-start-time"></output></label>
+      <label>Loop end <input id="loop-end" type="range" min="1" step="1" aria-describedby="loop-end-time"> <output id="loop-end-time"></output></label>
+      <button id="clear-loop" disabled>Clear loop</button>
+    </div>
+    <div id="channels">
+      <div id="stems"></div>
+      <div class="stem master-strip">
+        <label for="master">Master</label>
+        <input id="master" type="range" min="0" max="1" step="0.01">
+        <span id="master-value"></span>
+      </div>
+    </div>
   </section>
 </main>
-<script type="module" src="./app.js"></script>
 </body>
 </html>
