@@ -97,7 +97,10 @@ button:not(:disabled):hover { border-color: #daf69f; }
   width: var(--fader-width);
   max-width: 100%;
   min-width: 0;
-  margin-inline: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  justify-self: center;
   cursor: ns-resize;
   appearance: none;
   -webkit-appearance: none;
@@ -107,20 +110,20 @@ button:not(:disabled):hover { border-color: #daf69f; }
   border-radius: .35rem;
 }
 .stem input[type=range]::-webkit-slider-runnable-track {
-  width: 100%; height: 100%; background: transparent;
+  width: 100%; height: 100%; padding: 0; border: 0; background: transparent;
 }
 .stem input[type=range]::-webkit-slider-thumb {
   appearance: none; -webkit-appearance: none;
-  width: var(--fader-width); max-width: 100%; height: var(--fader-thumb-height);
+  box-sizing: border-box; width: 100%; max-width: 100%; height: var(--fader-thumb-height);
   border: 1px solid var(--stem-color, #daf69f);
   border-radius: .25rem;
   background: linear-gradient(to bottom, #52665a 0 43%, var(--stem-color, #daf69f) 43% 57%, #52665a 57%);
 }
 .stem input[type=range]::-moz-range-track {
-  width: 100%; height: 100%; background: transparent;
+  width: 100%; height: 100%; padding: 0; border: 0; background: transparent;
 }
 .stem input[type=range]::-moz-range-thumb {
-  width: calc(var(--fader-width) - 2px); max-width: 100%; height: calc(var(--fader-thumb-height) - 2px);
+  box-sizing: border-box; width: var(--fader-width); max-width: 100%; height: var(--fader-thumb-height);
   border: 1px solid var(--stem-color, #daf69f);
   border-radius: .25rem;
   background: linear-gradient(to bottom, #52665a 0 43%, var(--stem-color, #daf69f) 43% 57%, #52665a 57%);
@@ -163,7 +166,9 @@ button:not(:disabled):hover { border-color: #daf69f; }
   .stem { padding-inline: 2px; gap: .3rem; }
   .stem input[type=range] {
     --fader-width: min(100cqi, clamp(1rem, 48cqi, 2rem));
-    width: 100%;
+    width: 48%;
+    width: var(--fader-width);
+    justify-self: center;
   }
   .stem > label, .stem > output, .stem > span, .stem > button {
     font-size: clamp(9px, 2.65vw, 12px);
