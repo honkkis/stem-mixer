@@ -182,3 +182,7 @@ button:not(:disabled):hover { border-color: #daf69f; }
   .model-choice select, #projects { flex: 1 1 100%; width: 100%; min-width: 0; max-width: 100%; }
   #checkpoint-file { max-width: 100%; }
 }
+
+/* Full channel-width touch target; no page panning inside the fader area. */
+.fader-touch-zone { display: grid; place-items: center; width: 100%; height: 100%; min-width: 0; touch-action: none; -webkit-user-select: none; user-select: none; }
+.fader-touch-zone > input[type=range] { height: 100%; }

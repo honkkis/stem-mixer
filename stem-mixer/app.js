@@ -138,6 +138,7 @@ function showProject(project, buffers) {
       waveforms.draw();
     };
     row.append(label, slider, value, mute);
+    wrapFader(slider);
     return row;
   }));
   $('legend').replaceChildren(...STEMS.map((stem, i) => {
@@ -334,6 +335,60 @@ function fail(job, message) {
   $('retry').hidden = false;
 }
 
+// Keep native keyboard/mouse range behavior, but own touch drags explicitly.
+function wrapFader(slider) {
+  const zone = document.createElement('div');
+  zone.className = 'fader-touch-zone';
+  slider.replaceWith(zone);
+  zone.append(slider);
+  let finger = null;
+  let offset = 0;
+  let geometry;
+  const prevent = event => { if (event.cancelable) event.preventDefault(); };
+  function update(touch) {
+    const fraction = Math.max(0, Math.min(1, (geometry.bottom - touch.clientY + offset) / geometry.travel));
+    const min = Number(slider.min);
+    const max = Number(slider.max);
+    const previous = slider.value;
+    slider.value = min + fraction * (max - min);
+    if (slider.value !== previous) slider.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+  zone.addEventListener('touchstart', event => {
+    if (slider.disabled || slider.closest('[inert]')) return;
+    prevent(event);
+    if (finger !== null) return;
+    const touch = event.changedTouches[0];
+    const rect = slider.getBoundingClientRect();
+    const style = getComputedStyle(slider);
+    const thumbRem = parseFloat(style.getPropertyValue('--fader-thumb-height')) || 1.35;
+    const rootFont = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    const half = thumbRem * rootFont / 2;
+    geometry = { bottom: rect.bottom - half, travel: Math.max(1, rect.height - 2 * half) };
+    const fraction = (Number(slider.value) - Number(slider.min)) / (Number(slider.max) - Number(slider.min));
+    const center = geometry.bottom - fraction * geometry.travel;
+    offset = Math.abs(touch.clientY - center) <= half ? touch.clientY - center : 0;
+    finger = touch.identifier;
+    update(touch);
+  }, { passive: false });
+  zone.addEventListener('touchmove', event => {
+    if (finger === null) return;
+    prevent(event);
+    const touch = Array.from(event.changedTouches).find(t => t.identifier === finger);
+    if (touch) update(touch);
+  }, { passive: false });
+  function finishTouch(event) {
+    if (finger === null) return;
+    const touch = Array.from(event.changedTouches).find(t => t.identifier === finger);
+    if (!touch) return;
+    prevent(event);
+    if (event.type === 'touchend') update(touch);
+    finger = null;
+    slider.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  zone.addEventListener('touchend', finishTouch, { passive: false });
+  zone.addEventListener('touchcancel', finishTouch, { passive: false });
+}
+
 function showGain(output, value, slider) {
   output.textContent = `${Math.round(value * 100)}%`;
   slider.style.setProperty('--fader-fill', `${Math.max(0, Math.min(1, value)) * 100}%`);
@@ -470,6 +525,7 @@ $('seek').oninput = () => {
   mixer.seek(Number($('seek').value));
   renderTransport();
 };
+wrapFader($('master'));
 $('master').oninput = () => {
   current.master = Number($('master').value);
   mixer.setMaster(current.master);
