@@ -88,6 +88,16 @@ function audioBuffer(left, right) {
   return buffer;
 }
 
+// Multiple solos can be active; explicit mute always wins.
+function effectiveMutes(project) {
+  const hasSolo = project.solos.some(Boolean);
+  return project.mutes.map((muted, i) => Boolean(muted || (hasSolo && !project.solos[i])));
+}
+
+function showMP3(name) {
+  $('mp3-name').textContent = name || 'No MP3 selected';
+}
+
 function showProject(project, buffers) {
   flushSettings();
   transportRevision++;
@@ -96,15 +106,34 @@ function showProject(project, buffers) {
     project.loopStart >= 0 && project.loopEnd <= project.frames && project.loopStart < project.loopEnd;
   if (!valid) project.loopStart = project.loopEnd = null;
   project.repeat = Boolean(project.repeat);
+  project.solos = STEMS.map((_, i) => Boolean(project.solos?.[i]));
+  project.waveformVisible = STEMS.map((_, i) => project.waveformVisible?.[i] !== false);
   drag = undefined;
   if (!mixer) mixer = new Mixer(new AudioContext(), renderTransport);
-  mixer.load(buffers, project);
+  mixer.load(buffers, { ...project, mutes: effectiveMutes(project) });
+  showMP3(project.name);
   $('track').textContent = modelFileLabel(project.name, project.model);
   $('details').textContent = `${(project.frames / RATE).toFixed(1)} s · ${project.backend}`;
   $('seek').max = mixer.duration;
   $('master').value = project.master;
   showGain($('master-value'), project.master, $('master'));
   renderLoop();
+  const waveformButtons = [];
+  const legendButtons = [];
+  function syncAudio() {
+    const muted = effectiveMutes(project);
+    project.gains.forEach((gain, i) => mixer.setStem(i, gain, muted[i]));
+    waveforms.mutes = muted;
+    waveforms.draw();
+    settingsChanged();
+  }
+  function toggleWaveform(i) {
+    project.waveformVisible[i] = !project.waveformVisible[i];
+    waveformButtons[i].setAttribute('aria-pressed', project.waveformVisible[i]);
+    legendButtons[i].setAttribute('aria-pressed', project.waveformVisible[i]);
+    waveforms.draw();
+    settingsChanged();
+  }
   $('stems').replaceChildren(...STEMS.map((stem, i) => {
     const row = document.createElement('div');
     row.className = 'stem';
@@ -119,8 +148,21 @@ function showProject(project, buffers) {
     mute.textContent = 'Mute';
     mute.setAttribute('aria-label', `Mute ${stem}`);
     mute.setAttribute('aria-pressed', project.mutes[i]);
+    const solo = document.createElement('button');
+    solo.type = 'button';
+    solo.className = 'solo-button';
+    solo.textContent = 'Solo';
+    solo.setAttribute('aria-label', `Solo ${stem}`);
+    solo.setAttribute('aria-pressed', project.solos[i]);
+    const visibility = document.createElement('button');
+    visibility.type = 'button';
+    visibility.className = 'waveform-button';
+    visibility.textContent = 'Wave';
+    visibility.setAttribute('aria-label', `Show ${stem} waveform`);
+    visibility.setAttribute('aria-pressed', project.waveformVisible[i]);
+    waveformButtons[i] = visibility;
     const adjust = () => {
-      mixer.setStem(i, project.gains[i], project.mutes[i]);
+      mixer.setStem(i, project.gains[i], effectiveMutes(project)[i]);
       settingsChanged();
     };
     const value = document.createElement('output');
@@ -134,21 +176,31 @@ function showProject(project, buffers) {
     mute.onclick = () => {
       project.mutes[i] = !project.mutes[i];
       mute.setAttribute('aria-pressed', project.mutes[i]);
-      adjust();
-      waveforms.draw();
+      syncAudio();
     };
-    row.append(label, slider, value, mute);
+    solo.onclick = () => {
+      project.solos[i] = !project.solos[i];
+      solo.setAttribute('aria-pressed', project.solos[i]);
+      syncAudio();
+    };
+    visibility.onclick = () => toggleWaveform(i);
+    row.append(label, slider, value, mute, solo, visibility);
     wrapFader(slider);
     return row;
   }));
   $('legend').replaceChildren(...STEMS.map((stem, i) => {
-    const marker = document.createElement('span');
+    const marker = document.createElement('button');
+    marker.type = 'button';
     marker.textContent = stem;
     marker.style.setProperty('--stem-color', COLORS[i]);
+    marker.setAttribute('aria-label', `Show ${stem} waveform`);
+    marker.setAttribute('aria-pressed', project.waveformVisible[i]);
+    marker.onclick = () => toggleWaveform(i);
+    legendButtons[i] = marker;
     return marker;
   }));
   $('mixer').hidden = false;
-  waveforms.load(buffers, project.mutes);
+  waveforms.load(buffers, effectiveMutes(project), project.waveformVisible);
   renderTransport();
 }
 
@@ -187,6 +239,8 @@ async function openProject(id) {
     pending = undefined;
     $('save').hidden = true;
     showProject({ ...project, saved: true }, buffers);
+    file = undefined;
+    $('retry').hidden = true;
     remember(id);
     status('Project opened.');
   } catch (error) {
@@ -204,6 +258,7 @@ async function start(selected) {
     return;
   }
   file = selected;
+  showMP3(selected.name);
   const job = { backend: $('backend').value, model: $('separation-model').value };
   task = job;
   busy(true, true);
@@ -549,6 +604,9 @@ $('delete').onclick = async () => {
       mixer.clear();
       cancelAnimationFrame(animation);
       current = undefined;
+      file = undefined;
+      showMP3('');
+      $('retry').hidden = true;
       remember('');
       $('mixer').hidden = true;
     }

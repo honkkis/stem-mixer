@@ -4,12 +4,13 @@ export class Waveforms {
   constructor(canvas) {
     this.canvas = canvas;
     this.mutes = [];
+    this.visible = [];
     this.peaks = [];
     this.resize = new ResizeObserver(() => this.draw());
     this.resize.observe(canvas);
   }
 
-  load(buffers, mutes) {
+  load(buffers, mutes, visible = []) {
     this.peaks = buffers.map(buffer => {
       const count = Math.min(2400, buffer.length);
       const low = new Float32Array(count);
@@ -32,6 +33,7 @@ export class Waveforms {
       for (let i = 0; i < low.length; i++) this.scale = Math.max(this.scale, -low[i], high[i]);
     }
     this.mutes = mutes;
+    this.visible = visible;
     this.draw();
   }
 
@@ -46,6 +48,7 @@ export class Waveforms {
     ctx.lineWidth = devicePixelRatio;
     const amplitude = height * 0.47 / this.scale;
     for (let i = 0; i < this.peaks.length; i++) {
+      if (this.visible[i] === false) continue;
       const { low, high } = this.peaks[i];
       ctx.strokeStyle = COLORS[i];
       ctx.globalAlpha = this.mutes[i] ? 0.16 : 0.64;
