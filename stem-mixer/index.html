@@ -33,6 +33,13 @@
     </div>
   </dialog>
   <div class="workspace-controls">
+  <section aria-label="Saved projects" class="projects-panel">
+    <div class="row">
+      <label>Saved projects <select id="projects"><option value="">Choose a project</option></select></label>
+      <button id="delete" disabled>Delete</button>
+      <button id="save" hidden>Retry save</button>
+    </div>
+  </section>
   <section aria-label="Import" class="import-panel">
     <label id="drop"><span>Drop MP3 or choose file</span>
       <input id="file" type="file" accept=".mp3,audio/mpeg">
@@ -58,13 +65,6 @@
       <button id="retry" hidden>Retry</button>
     </div>
     <progress id="progress" max="1" hidden aria-label="Download or separation progress"></progress>
-  </section>
-  <section aria-label="Saved projects" class="projects-panel">
-    <div class="row">
-      <label>Saved projects <select id="projects"><option value="">Choose a project</option></select></label>
-      <button id="delete" disabled>Delete</button>
-      <button id="save" hidden>Retry save</button>
-    </div>
   </section>
   </div>
   <section id="mixer" hidden aria-label="Mixer">
