@@ -54,7 +54,7 @@ function appendModelLicense(status, model) {
   status.append(document.createElement('br'));
   const warning = document.createElement('strong');
   warning.textContent = 'This UI is intended for scientific purposes only.';
-  status.append(warning, ' You are responsible for complying with the license and usage terms of any model you use.');
+  status.append(warning);
 }
 
 export async function setupModel(select, backend, status, { remember = false, defaultModel = 'htdemucs' } = {}) {
