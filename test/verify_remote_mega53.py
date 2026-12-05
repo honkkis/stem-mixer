@@ -15,7 +15,7 @@ CHECKPOINT_HOST = "https://huggingface.co/noblebarkrr/BS-Roformer-MVSep-Mega-53-
 
 def verify_gpu_retry(browser, origin, audio, ignore_https_errors=False):
     page = browser.new_page(ignore_https_errors=ignore_https_errors)
-    page.add_init_script("""() => {
+    page.add_init_script("""(() => {
       Object.defineProperty(navigator, 'gpu', { value: {
         requestAdapter: async () => ({ info: { isFallbackAdapter: false } }),
       } });
@@ -40,7 +40,7 @@ def verify_gpu_retry(browser, origin, audio, ignore_https_errors=False):
         }
         terminate() {}
       };
-    }""")
+    })();""")
     page.goto(origin + "/")
     expect(page.locator("#separation-model")).to_have_value("hybrid")
     page.locator("#file").set_input_files(audio)
