@@ -4,7 +4,7 @@ import { COLORS, Waveforms } from '../stem-mixer/waveform.js';
 import { Mixer } from '../stem-mixer/mixer.js';
 import { deleteProject, getProject, listProjects, saveProject, saveSettings } from '../stem-mixer/projects.js';
 
-import { modelFileLabel, modelLoadControls, setupModel } from './model-selection.js?v=license-panel-2';
+import { modelFileLabel, modelLoadControls, setupModel } from './model-selection.js?v=compact-projects-4';
 import { browserWeights, hybridDefault, mega53Default } from '../model-source.js';
 
 const $ = id => document.getElementById(id);
