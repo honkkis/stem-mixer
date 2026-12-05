@@ -1,5 +1,5 @@
 import { decode, wave } from '../audio.js';
-import { makeZip, exportFilename, downloadBlob } from './export.js?v=ui-22';
+import { makeZip, exportFilename } from './export.js?v=ui-23';
 import { RATE, STEMS } from '../dsp.js';
 import { COLORS, Waveforms } from './waveform.js?v=ui-21';
 import { Mixer } from './mixer.js';
@@ -100,6 +100,53 @@ function showMP3(name) {
 }
 
 let exporting = false;
+let preparedDownload;
+
+function clearPreparedDownload() {
+  const previous = preparedDownload;
+  preparedDownload = undefined;
+  const link = $('download-ready');
+  link.hidden = true;
+  link.removeAttribute('href');
+  link.removeAttribute('download');
+  $('save-download').hidden = true;
+  // Do not invalidate an in-progress browser download when preparing another.
+  if (previous) setTimeout(() => URL.revokeObjectURL(previous.url), 10 * 60_000);
+}
+
+function showPreparedDownload(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  preparedDownload = { blob, filename, url };
+  const link = $('download-ready');
+  link.href = url;
+  link.download = filename;
+  link.textContent = filename.endsWith('.zip') ? 'Download ZIP' : 'Download WAV';
+  link.title = filename;
+  link.hidden = false;
+  $('save-download').hidden = typeof window.showSaveFilePicker !== 'function';
+  const size = (blob.size / (1024 * 1024)).toFixed(1);
+  $('export-status').textContent = `Ready · ${size} MiB. Tap Download to save the file.`;
+}
+
+async function savePreparedDownload() {
+  const prepared = preparedDownload;
+  if (!prepared) return;
+  const button = $('save-download');
+  button.disabled = true;
+  try {
+    // The native picker is called immediately from the real button gesture.
+    const handle = await window.showSaveFilePicker({ suggestedName: prepared.filename });
+    const stream = await handle.createWritable();
+    await prepared.blob.stream().pipeTo(stream);
+    if (preparedDownload === prepared) $('export-status').textContent = 'File saved.';
+  } catch (error) {
+    if (preparedDownload === prepared && error?.name !== 'AbortError') {
+      $('export-status').textContent = `Save failed: ${error?.message ?? String(error)}. Try Download instead.`;
+    }
+  } finally {
+    button.disabled = false;
+  }
+}
 
 function updateExportButtons() {
   $('export-all').disabled = exporting;
@@ -114,23 +161,28 @@ async function exportProject(index = null) {
     if (current === project) $('export-status').textContent = message;
   };
   exporting = true;
+  clearPreparedDownload();
   updateExportButtons();
   report('Preparing download…');
   try {
     const blobs = unsaved ?? (await getProject(project.id)).blobs;
+    let blob, filename;
     if (index !== null) {
       if (!(blobs[index] instanceof Blob)) throw new Error('The saved stem is missing.');
-      downloadBlob(blobs[index], exportFilename(project, STEMS[index]));
+      blob = blobs[index];
+      filename = exportFilename(project, STEMS[index]);
     } else {
       if (blobs.length !== STEMS.length || blobs.some(blob => !(blob instanceof Blob))) {
         throw new Error('One or more saved stems are missing.');
       }
-      const zip = await makeZip(STEMS.map((stem, i) => ({
+      blob = await makeZip(STEMS.map((stem, i) => ({
         name: exportFilename(project, stem), blob: blobs[i],
       })), (done, total) => report(`Preparing ZIP · ${done}/${total}`));
-      downloadBlob(zip, exportFilename(project));
+      filename = exportFilename(project);
     }
-    report('Download requested.');
+    // A real, persistent link gives mobile browsers a fresh user gesture
+    // instead of an asynchronous synthetic click that can be ignored.
+    if (current === project) showPreparedDownload(blob, filename);
   } catch (error) {
     report(`Export failed: ${error?.message ?? String(error)}`);
   } finally {
@@ -247,6 +299,7 @@ function showProject(project, buffers) {
     legendButtons[i] = marker;
     return marker;
   }));
+  clearPreparedDownload();
   $('export-status').textContent = '';
   updateExportButtons();
   $('mixer').hidden = false;
@@ -631,6 +684,7 @@ $('seek').oninput = () => {
   renderTransport();
 };
 $('export-all').onclick = () => void exportProject();
+$('save-download').onclick = () => void savePreparedDownload();
 wrapFader($('master'));
 $('master').oninput = () => {
   current.master = Number($('master').value);
@@ -655,6 +709,7 @@ $('delete').onclick = async () => {
       mixer.clear();
       cancelAnimationFrame(animation);
       current = undefined;
+      clearPreparedDownload();
       file = undefined;
       showMP3('');
       $('retry').hidden = true;

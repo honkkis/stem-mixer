@@ -91,15 +91,3 @@ export function exportFilename(project, stem = null) {
   }
   return (title.trimEnd() || 'Untitled') + suffix;
 }
-
-export function downloadBlob(blob, filename) {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  document.body.append(link);
-  link.click();
-  link.remove();
-  // Allow the browser time to consume the URL, including on mobile.
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
-}
