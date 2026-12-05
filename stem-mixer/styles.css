@@ -205,3 +205,9 @@ button:not(:disabled):hover { border-color: #daf69f; }
 @media (max-width: 600px) {
   .stem > button { max-width: 100%; padding-inline: 1px; }
 }
+
+/* Export the original separated WAVs, independently of mixer settings. */
+.stem { grid-template-rows: auto 8rem auto auto auto auto auto; }
+.stem > .export-stem { color: #d3ded5; }
+.export-actions { margin-top: .5rem; gap: .45rem .75rem; }
+#export-status { font-size: .82rem; color: #b8c3bb; min-width: 0; overflow-wrap: anywhere; }

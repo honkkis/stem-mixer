@@ -20,7 +20,7 @@ APP = (
     "browser-model.js", "checkpoint-cache.js", "checkpoint-pytorch.js",
     "mega53.js", "scnet-roformer.js", "hybrid.js", "model-selection.js",
     "stem-mixer/index.html", "stem-mixer/app.js", "stem-mixer/mixer.js",
-    "stem-mixer/projects.js", "stem-mixer/styles.css", "stem-mixer/waveform.js",
+    "stem-mixer/projects.js", "stem-mixer/styles.css", "stem-mixer/waveform.js", "stem-mixer/export.js",
 )
 SEPARATOR = ("index.html", "style.css", "app.js")
 RUNTIME = tuple(f"node_modules/onnxruntime-web/dist/{name}" for name in (

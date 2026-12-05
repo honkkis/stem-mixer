@@ -1,4 +1,5 @@
 import { decode, wave } from '../audio.js';
+import { makeZip, exportBase, downloadBlob } from './export.js';
 import { RATE, STEMS } from '../dsp.js';
 import { COLORS, Waveforms } from './waveform.js';
 import { Mixer } from './mixer.js';
@@ -98,6 +99,47 @@ function showMP3(name) {
   $('mp3-name').textContent = name || 'No MP3 selected';
 }
 
+let exporting = false;
+
+function updateExportButtons() {
+  $('export-all').disabled = exporting;
+  for (const button of $('stems').querySelectorAll('.export-stem')) button.disabled = exporting;
+}
+
+async function exportProject(index = null) {
+  if (exporting || !current) return;
+  const project = current;
+  const unsaved = pending;
+  const report = message => {
+    if (current === project) $('export-status').textContent = message;
+  };
+  exporting = true;
+  updateExportButtons();
+  report('Preparing download…');
+  try {
+    const blobs = unsaved ?? (await getProject(project.id)).blobs;
+    const base = exportBase(project);
+    if (index !== null) {
+      if (!(blobs[index] instanceof Blob)) throw new Error('The saved stem is missing.');
+      downloadBlob(blobs[index], `${base}_${STEMS[index]}.wav`);
+    } else {
+      if (blobs.length !== STEMS.length || blobs.some(blob => !(blob instanceof Blob))) {
+        throw new Error('One or more saved stems are missing.');
+      }
+      const zip = await makeZip(STEMS.map((stem, i) => ({
+        name: `${base}_${stem}.wav`, blob: blobs[i],
+      })), (done, total) => report(`Preparing ZIP · ${done}/${total}`));
+      downloadBlob(zip, `${base}_stems.zip`);
+    }
+    report('Download requested.');
+  } catch (error) {
+    report(`Export failed: ${error?.message ?? String(error)}`);
+  } finally {
+    exporting = false;
+    updateExportButtons();
+  }
+}
+
 function showProject(project, buffers) {
   flushSettings();
   transportRevision++;
@@ -184,7 +226,14 @@ function showProject(project, buffers) {
       syncAudio();
     };
     visibility.onclick = () => toggleWaveform(i);
-    row.append(label, slider, value, mute, solo, visibility);
+    const exportButton = document.createElement('button');
+    exportButton.type = 'button';
+    exportButton.className = 'export-stem';
+    exportButton.textContent = 'WAV';
+    exportButton.setAttribute('aria-label', `Export ${stem} WAV`);
+    exportButton.title = `Export ${stem} WAV`;
+    exportButton.onclick = () => void exportProject(i);
+    row.append(label, slider, value, mute, solo, visibility, exportButton);
     wrapFader(slider);
     return row;
   }));
@@ -199,6 +248,8 @@ function showProject(project, buffers) {
     legendButtons[i] = marker;
     return marker;
   }));
+  $('export-status').textContent = '';
+  updateExportButtons();
   $('mixer').hidden = false;
   waveforms.load(buffers, effectiveMutes(project), project.waveformVisible);
   renderTransport();
@@ -580,6 +631,7 @@ $('seek').oninput = () => {
   mixer.seek(Number($('seek').value));
   renderTransport();
 };
+$('export-all').onclick = () => void exportProject();
 wrapFader($('master'));
 $('master').oninput = () => {
   current.master = Number($('master').value);
