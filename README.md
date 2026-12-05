@@ -1,7 +1,8 @@
 # HTDemucs 6s WebGPU
 
 [Open the live Stem Mixer](https://honkkis.github.io/stem-mixer/) ·
-[Open the Mega 53 mixer](https://honkkis.github.io/stem-mixer/mega53/)
+[Open the Mega 53 mixer](https://honkkis.github.io/stem-mixer/mega53/) ·
+[Open the SCNet-RoFormer + Mega 53 mixer](https://honkkis.github.io/stem-mixer/hybrid/)
 
 A local web app that splits mono or stereo music into drums, bass, other, vocals, guitar, and piano. It plays the resulting stems and exports 44.1 kHz stereo float WAVs. Audio processing runs in a browser worker. Native CPU inference, when installed, runs on the same device through the loopback server.
 
@@ -192,6 +193,26 @@ The benchmark browser exposed no hardware WebGPU adapter. Both GPU modes still n
 - Verification music is fetched from the [librosa example collection](https://librosa.org/doc/latest/generated/librosa.ex.html), using excerpts of “Let’s Go Fishin’” by Karissa Hobbs (CC BY-NC-SA 4.0) and “Vibe Ace” by Kevin MacLeod (CC BY 4.0). Test audio is fetched during verification.
 
 ## SCNet-RoFormer + Mega 53 (experimental six-stem hybrid)
+
+The [hybrid mixer](https://honkkis.github.io/stem-mixer/hybrid/) selects the combination
+on first visit. The first run prompts you to download and import the pinned SCNet checkpoint
+from its upstream GitHub release. The browser verifies the file against its SHA-256 and caches
+it. The guitar and piano checkpoints download automatically from Hugging Face and share the
+same cache as the five-head Mega 53 page. The two Mega 53 heads share one transformer pass.
+SCNet has a separate pass for vocals, bass, and drums. The browser runs both sequentially.
+
+To build this variant after generating HTDemucs's browser files:
+
+```sh
+python -m pip install -r requirements-scnet-roformer.txt
+python scripts/prepare_mega53.py --remote
+python scripts/prepare_mega53.py --guitar-piano --remote
+python scripts/prepare_scnet_roformer.py --remote
+python test/verify_remote_tensors.py --hybrid
+python scripts/build_static.py --remote-only --hybrid-default
+python scripts/build_static.py --verify-remote --hybrid-default
+```
+
 
 Choose **SCNet-RoFormer + Mega 53 · six stems** in either model selector. In the mixer it is the default when both hybrid asset manifests are available and no explicit model preference has been saved.
 The two models receive the original mixture independently. SCNet-RoFormer

@@ -22,22 +22,29 @@ const sources = Object.values(manifest.checkpoints ?? { htdemucs: manifest.check
 const paths = new Map(sources.map((source, i) => [source.url, sourcePaths[i]]));
 const [{ data }] = await reconstructModel(manifest, {
   request: async url => new Response(await readFile(paths.get(url))),
+  importFile: async source => new Blob([await readFile(paths.get(source.url))]),
 });
 await writeFile(outputPath, data);
 """
 
 
-def verify(mega53):
-    model = "Mega 53" if mega53 else "HTDemucs"
-    folder = MODELS / ("remote/mega53" if mega53 else "browser")
-    reference_path = MODELS / ("mega53/graph.onnx" if mega53 else "htdemucs-fp32.onnx")
+def verify(model_id):
+    model = {
+        "browser": "HTDemucs", "mega53": "Mega 53", "mega53-gp": "Two-head Mega 53",
+        "scnet-roformer": "SCNet-RoFormer",
+    }[model_id]
+    browser = model_id == "browser"
+    folder = MODELS / ("browser" if browser else f"remote/{model_id}")
+    reference_path = MODELS / ("htdemucs-fp32.onnx" if browser else f"{model_id}/graph.onnx")
     reference = onnx.load(reference_path, load_external_data=False)
     template = onnx.load_model_from_string(gzip.decompress((folder / "graph.onnx.gz").read_bytes()))
     manifest = json.loads((folder / "weights.json").read_text())
-    source_paths = (
-        [MODELS / "mega53-source" / f"{stem}.ckpt" for stem in manifest["checkpoints"]] if mega53
-        else [MODELS / manifest["checkpoint"]["filename"]]
-    )
+    if browser:
+        source_paths = [MODELS / manifest["checkpoint"]["filename"]]
+    elif model_id == "scnet-roformer":
+        source_paths = [MODELS / "scnet-roformer-source/model.ckpt"]
+    else:
+        source_paths = [MODELS / "mega53-source" / f"{stem}.ckpt" for stem in manifest["checkpoints"]]
     with TemporaryDirectory() as directory:
         assembled = Path(directory) / "external.bin"
         subprocess.run(["node", "--input-type=module", "-e", RECONSTRUCT,
@@ -69,5 +76,12 @@ def verify(mega53):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--mega53", action="store_true", help="Compare the remote Mega 53 export")
-    verify(parser.parse_args().mega53)
+    models = parser.add_mutually_exclusive_group()
+    models.add_argument("--mega53", action="store_true", help="Compare the remote Mega 53 export")
+    models.add_argument("--hybrid", action="store_true", help="Compare the two hybrid component exports")
+    args = parser.parse_args()
+    if args.hybrid:
+        verify("scnet-roformer")
+        verify("mega53-gp")
+    else:
+        verify("mega53" if args.mega53 else "browser")

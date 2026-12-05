@@ -5,6 +5,7 @@ on:
     branches:
       - codex/remote-model-hosting
       - codex/mega53
+      - codex/scnet-mega53
   workflow_dispatch:
 
 permissions:
@@ -33,6 +34,7 @@ jobs:
             requirements-browser.txt
             requirements-test.txt
             requirements-mega53.txt
+            requirements-scnet-roformer.txt
       - run: |
           npm ci
           python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.7.1 torchaudio==2.7.1
@@ -44,7 +46,7 @@ jobs:
           python test/verify_remote_tensors.py
         env:
           OMP_NUM_THREADS: '4'
-      - if: github.ref_name == 'codex/mega53'
+      - if: github.ref_name == 'codex/mega53' || github.ref_name == 'codex/scnet-mega53'
         run: |
           python -m pip install -r requirements-mega53.txt
           if ! command -v ffmpeg; then
@@ -54,15 +56,27 @@ jobs:
           node --test test/checkpoint_parser.mjs
           python scripts/prepare_mega53.py --remote
           python test/verify_remote_tensors.py --mega53
+      - if: github.ref_name == 'codex/scnet-mega53'
+        run: |
+          python -m pip install -r requirements-scnet-roformer.txt
+          python scripts/prepare_mega53.py --guitar-piano --remote
+          python scripts/prepare_scnet_roformer.py --remote
+          python test/verify_remote_tensors.py --hybrid
+          python scripts/build_static.py --remote-only --hybrid-default
+          python scripts/build_static.py --verify-remote --hybrid-default
+      - if: github.ref_name == 'codex/mega53'
+        run: |
           python scripts/build_static.py --remote-only --mega53-default
           python scripts/build_static.py --verify-remote --mega53-default
-      - if: github.ref_name != 'codex/mega53'
+      - if: github.ref_name != 'codex/mega53' && github.ref_name != 'codex/scnet-mega53'
         run: |
           python scripts/build_static.py --remote-only
           python scripts/build_static.py --verify-remote
       - run: python test/verify_browser_weights.py
       - if: github.ref_name == 'codex/mega53'
         run: python test/verify_remote_mega53.py
+      - if: github.ref_name == 'codex/scnet-mega53'
+        run: python test/verify_remote_mega53.py --model hybrid
       - run: python test/verify_browser_weights.py --mode webgpu-fp32 --skip-if-no-hardware
       - uses: actions/upload-artifact@v4
         with:

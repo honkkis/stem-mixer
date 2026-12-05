@@ -1,14 +1,15 @@
-"""Verify Mega 53 is the default and reconstructs six stems in the published mixer."""
+"""Verify the Mega 53 and hybrid mixers from their pinned checkpoints."""
 import argparse
 from contextlib import nullcontext
 import os
+import re
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 
 from playwright.sync_api import expect, sync_playwright
 
-from verify_browser_weights import make_audio, site
+from verify_browser_weights import ROOT, make_audio, site
 
 CHECKPOINT_HOST = "https://huggingface.co/noblebarkrr/BS-Roformer-MVSep-Mega-53-stems/resolve/"
 
@@ -17,6 +18,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--url", help="Test a deployed mixer instead of dist")
     parser.add_argument("--browser")
+    parser.add_argument("--model", default="mega53", choices=("mega53", "hybrid"))
     parser.add_argument("--mode", default="wasm", choices=("wasm", "webgpu-fp32"))
     parser.add_argument("--ignore-https-errors", action="store_true")
     args = parser.parse_args()
@@ -38,13 +40,24 @@ def main():
         page.goto(origin + "/")
         selector = page.locator("#separation-model")
         expect(selector).to_be_enabled()
-        expect(selector).to_have_value("mega53")
-        print("Mega 53 is selected even with an existing HTDemucs preference.", flush=True)
+        expect(selector).to_have_value(args.model)
+        print(f"{args.model} is selected even with an existing HTDemucs preference.", flush=True)
 
         page.get_by_role("button", name="Settings").click()
         page.locator("#backend").select_option(args.mode)
         page.keyboard.press("Escape")
         page.locator("#file").set_input_files(audio)
+        if args.model == "hybrid":
+            checkpoint = page.locator("#checkpoint-import")
+            expect(checkpoint).to_be_visible(timeout=30_000)
+            expect(page.locator("#checkpoint-download")).to_have_attribute("href", re.compile(
+                r"^https://github\.com/ZFTurbo/Music-Source-Separation-Training/releases/download/"))
+            page.locator("#checkpoint-file").set_input_files({
+                "name": "wrong.ckpt", "mimeType": "application/octet-stream", "buffer": b"wrong",
+            })
+            expect(page.locator("#status")).to_contain_text("checkpoint size mismatch")
+            page.locator("#checkpoint-file").set_input_files(ROOT / "models/scnet-roformer-source/model.ckpt")
+            print("Rejected the wrong SCNet file and imported the pinned checkpoint.", flush=True)
         expect(page.locator("#cancel")).to_be_hidden(timeout=360_000)
         assert page.locator("#stems .stem").count() == 6, page.locator("#status").inner_text()
         result = page.evaluate("""async input => {
@@ -66,14 +79,19 @@ def main():
             stem => stem.length === mix[0].length * 2 && stem.every(Number.isFinite) &&
               stem.some(sample => sample !== 0)) };
         }""", list(audio.read_bytes()))
-        assert result["model"] == "mega53" and result["count"] == 6 and result["valid"]
+        assert result["model"] == args.model and result["count"] == 6 and result["valid"]
         assert result["peak"] < 1e-6, result
         downloads = [url for _, url in requests if url.startswith(CHECKPOINT_HOST)]
-        assert len(downloads) == len(set(downloads)) == 5, downloads
+        expected = 2 if args.model == "hybrid" else 5
+        assert len(downloads) == len(set(downloads)) == expected, downloads
+        if args.model == "hybrid":
+            assert {url.rsplit("/", 1)[-1] for url in downloads} == {
+                "bs_mega_53stem_guitar_mvsep.ckpt", "bs_mega_53stem_piano_mvsep.ckpt",
+            }
         assert all(method == "GET" and "/native/" not in url for method, url in requests)
         hosted = [url for _, url in requests if url.startswith(origin + "/models/")]
         assert all(url.endswith(("/graph.onnx.gz", "/weights.json")) for url in hosted), hosted
-        print(f"Downloaded five upstream checkpoints and saved six {args.mode} stems. "
+        print(f"Downloaded {expected} upstream checkpoints and saved six {args.mode} stems. "
               f"Peak mixture error: {result['peak']:.2g}.", flush=True)
 
         selector.select_option("htdemucs")

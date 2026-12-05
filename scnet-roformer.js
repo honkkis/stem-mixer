@@ -1,6 +1,6 @@
 import FFT from './node_modules/fft.js/lib/fft.js';
 import { RATE, STEMS } from './dsp.js';
-import { digest, half } from './browser-model.js';
+import { digest, half, loadBrowserModel } from './browser-model.js';
 
 const assets = new URL('./models/scnet-roformer/', import.meta.url);
 const SIZE = 4096, HOP = 1024, BINS = 2048, SAMPLES = 352800, FRAMES = 348;
@@ -16,11 +16,10 @@ async function fetchAsset(name) {
   return response;
 }
 
-export async function loadSCNet() {
-  const [graph, manifest] = await Promise.all([
-    fetchAsset('graph.onnx').then(r => r.arrayBuffer()),
-    fetchAsset('weights.json').then(r => r.json()),
-  ]);
+export async function loadSCNet(options) {
+  const manifest = await fetchAsset('weights.json').then(response => response.json());
+  if (manifest.format === 'pytorch-zip-v1') return loadBrowserModel(options, { id: 'scnet-roformer', manifest });
+  const graph = await fetchAsset('graph.onnx').then(response => response.arrayBuffer());
   const externalData = [];
   for (const { file, bytes, sha256 } of manifest.files) {
     const data = await fetchAsset(file).then(r => r.arrayBuffer());

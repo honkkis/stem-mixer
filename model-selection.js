@@ -1,5 +1,5 @@
 import { clearCheckpointCache } from './checkpoint-cache.js';
-import { mega53Default, remoteOnly } from './model-source.js';
+import { hybridDefault, mega53Default, remoteOnly } from './model-source.js';
 
 const defaults = new WeakMap();
 
@@ -11,8 +11,9 @@ export function modelFileLabel(filename, model = 'htdemucs') {
 }
 
 export async function setupModel(select, backend, status, { remember = false, defaultModel = 'htdemucs' } = {}) {
-  const preferred = mega53Default ? 'stem-separation:mega53:model' : 'stem-separation:model';
-  if (mega53Default) defaultModel = 'mega53';
+  const variant = hybridDefault ? 'hybrid' : mega53Default ? 'mega53' : null;
+  const preferred = variant ? `stem-separation:${variant}:model` : 'stem-separation:model';
+  if (variant) defaultModel = variant;
   const mega = select.querySelector('[value="mega53"]');
   const hybrid = select.querySelector('[value="hybrid"]');
   async function manifestFor(id) {
@@ -20,18 +21,22 @@ export async function setupModel(select, backend, status, { remember = false, de
     return response?.ok ? await response.json().catch(() => null) : null;
   }
 
-  const modelIds = remoteOnly ? (mega53Default ? ['mega53'] : []) : ['mega53', 'mega53-gp', 'scnet-roformer'];
+  const allModels = ['mega53', 'mega53-gp', 'scnet-roformer'];
+  const modelIds = !remoteOnly || hybridDefault ? allModels : mega53Default ? ['mega53'] : [];
   const [megaManifest, guitarPiano, scnet] = await Promise.all(modelIds.map(manifestFor));
-  const remoteMega = megaManifest?.format === 'pytorch-zip-v1' && megaManifest.tensors?.length &&
-    Object.keys(megaManifest.checkpoints ?? {}).length === 5;
+  const remote = (manifest, count) => manifest?.format === 'pytorch-zip-v1' && manifest.tensors?.length &&
+    Object.keys(manifest.checkpoints ?? {}).length === count;
+  const remoteMega = remote(megaManifest, 5);
   mega.disabled = !(megaManifest?.files?.length || remoteMega);
-  hybrid.disabled = !(guitarPiano?.files?.length && scnet?.files?.length);
+  hybrid.disabled = !((guitarPiano?.files?.length || remote(guitarPiano, 2)) &&
+                      (scnet?.files?.length || remote(scnet, 1)));
   if (remoteOnly) {
-    mega.hidden = !mega53Default;
-    hybrid.hidden = true;
+    mega.hidden = !variant;
+    hybrid.hidden = !hybridDefault;
   }
   const downloadMB = remoteMega ? Math.round(Object.values(megaManifest.checkpoints)
     .reduce((sum, source) => sum + source.bytes, 0) / 1e6) : 180;
+  const manualSCNet = scnet?.checkpoints?.scnet?.localOnly;
 
   function update(event) {
     const isMega = select.value !== 'htdemucs';
@@ -54,7 +59,8 @@ export async function setupModel(select, backend, status, { remember = false, de
       defaults.delete(backend);
     }
     status.textContent = select.value === 'hybrid'
-      ? 'SCNet-RoFormer separates vocals, bass and drums; Mega 53 separates guitar and piano. Other is the mixture residual.'
+      ? 'SCNet-RoFormer separates vocals, bass and drums. Mega 53 separates guitar and piano. Other is the mixture residual.' +
+        (manualSCNet ? ' On first use, download and import the SCNet checkpoint when prompted.' : '')
       : select.value === 'mega53'
         ? `Mega 53 downloads about ${downloadMB} MB on first use and assigns the mixture residual to Other.`
         : (!remoteOnly && (mega.disabled || hybrid.disabled)) ? 'Build optional model assets to enable additional separators.' : '';

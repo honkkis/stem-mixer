@@ -51,7 +51,9 @@ check and a Chromium parity test under a project subdirectory. Build with
 `python scripts/build_static.py --remote-only` after preparing the reference and browser graph.
 
 The separate Mega 53 Pages build reconstructs the five-head model from the pinned upstream
-checkpoints and selects it by default. The original HTDemucs page remains available. Remote
-SCNet reconstruction is outside these builds. The public HTDemucs pilot
+checkpoints and selects it by default. The hybrid Pages build defaults to SCNet-RoFormer with
+the two-head Mega 53 export. Browser downloads from the pinned SCNet GitHub release are blocked
+by CORS. The hybrid offers a SHA-256-verified local import and reuses the cached guitar and piano
+checkpoints from the five-head page. The public HTDemucs pilot
 is intended for scientific purposes only. Both entry pages state the scope, link to the
 maintainer’s weight usage terms, and ask users to follow each model’s license and usage terms.

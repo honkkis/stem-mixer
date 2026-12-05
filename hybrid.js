@@ -24,11 +24,11 @@ export function combineStems(left, right, sc, mega) {
   return channels;
 }
 
-export async function separateHybrid({ mode }, left, right, progress = () => {}) {
+export async function separateHybrid({ mode, modelLoading }, left, right, progress = () => {}) {
   const started = performance.now();
   // Sequential sessions: never hold both models' GPU weights/activations at once.
   async function component(id, run, start) {
-    const active = await openSession(mode, id);
+    const active = await openSession(mode, id, modelLoading);
     try {
       return await run(active, left, right, fraction => progress(start + 0.5 * fraction));
     } finally {

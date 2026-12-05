@@ -42,7 +42,7 @@ function validCheckpoint(source) {
   return Number.isSafeInteger(source?.bytes) && source.bytes > 0 && source.bytes <= MAX_BYTES &&
     typeof source.url === 'string' && /^https:\/\//.test(source.url) &&
     typeof source.filename === 'string' && /^[a-zA-Z0-9._-]+$/.test(source.filename) &&
-    typeof source.label === 'string' && /^[a-f0-9]{64}$/.test(source.sha256);
+    typeof source.label === 'string' && (source.localOnly === undefined || source.localOnly === true) && /^[a-f0-9]{64}$/.test(source.sha256);
 }
 
 async function verify(bytes, source) {
@@ -104,11 +104,15 @@ export async function loadCheckpoint(source, { report = () => {}, importFile, si
     }
 
     let bytes, error;
-    try {
-      bytes = await verify(await download(source, report, signal, request), source);
-    } catch (failure) {
-      signal?.throwIfAborted();
-      error = `Could not use the ${source.label} download. ${failure.message}`;
+    if (source.localOnly) {
+      error = `Download the ${source.label} checkpoint from the upstream release first.`;
+    } else {
+      try {
+        bytes = await verify(await download(source, report, signal, request), source);
+      } catch (failure) {
+        signal?.throwIfAborted();
+        error = `Could not use the ${source.label} download. ${failure.message}`;
+      }
     }
     while (!bytes) {
       if (!importFile) throw new Error(`${error} Import ${source.filename} to continue.`);

@@ -32,7 +32,7 @@ export async function openSession(mode, modelId = 'htdemucs', modelLoading) {
     adapterInfo = { vendor, architecture, device, description, isFallbackAdapter };
   }
   // Hybrid opens and releases one component at a time in the worker.
-  if (modelId === 'hybrid') return { modelId, mode, adapterInfo, setupMs: 0, wasmThreads: WASM_THREADS };
+  if (modelId === 'hybrid') return { modelId, mode, modelLoading, adapterInfo, setupMs: 0, wasmThreads: WASM_THREADS };
   const ort = gpu
     ? await import('./node_modules/onnxruntime-web/dist/ort.webgpu.min.mjs')
     : await import('./node_modules/onnxruntime-web/dist/ort.wasm.min.mjs');
@@ -48,7 +48,7 @@ export async function openSession(mode, modelId = 'htdemucs', modelLoading) {
     ({ graph, externalData } = await loadMega53(modelId, modelLoading));
   } else if (modelId === 'scnet-roformer') {
     const { loadSCNet } = await import('./scnet-roformer.js');
-    ({ graph, externalData } = await loadSCNet());
+    ({ graph, externalData } = await loadSCNet(modelLoading));
   } else if (browserWeights) {
     const { loadBrowserModel } = await import('./browser-model.js');
     ({ graph, externalData } = await loadBrowserModel(modelLoading));
