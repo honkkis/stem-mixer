@@ -85,12 +85,12 @@ button:not(:disabled):hover { border-color: #daf69f; }
 .loop-controls input { flex: 1; min-width: 3rem; }
 .loop-controls output { min-width: 5.2rem; text-align: right; white-space: nowrap; }
 /* Seven equal-width strips, with proportional fader caps. */
-#channels { display: grid; grid-template-columns: repeat(7, minmax(6rem, 1fr)); gap: .5rem; width: 100%; min-width: 0; max-width: 100%; overflow-x: auto; }
+#channels { display: grid; grid-template-columns: repeat(7, minmax(3.5rem, 1fr)); gap: clamp(.2rem, .65vw, .5rem); width: 100%; min-width: 0; max-width: 100%; overflow-x: auto; }
 #stems { display: contents; }
-.stem { min-width: 0; grid-template-columns: minmax(0, 1fr); gap: .35rem; padding-inline: .85rem; container-type: inline-size; overflow: hidden; }
+.stem { min-width: 0; grid-template-columns: minmax(0, 1fr); gap: .35rem; padding-inline: clamp(.2rem, .8vw, .85rem); container-type: inline-size; overflow: hidden; }
 .stem input[type=range] {
   --fader-width: 1.8rem;
-  --fader-width: clamp(1.2rem, 34cqi, 2.4rem);
+  --fader-width: min(100cqi, clamp(1rem, 34cqi, 2.4rem));
   --fader-fill: 0%;
   --fader-thumb-height: 1.35rem;
   width: 34%;
@@ -138,3 +138,11 @@ button:not(:disabled):hover { border-color: #daf69f; }
 /* Keep the selected model license directly below the selector. */
 #model-license { margin: .45rem 0 .4rem; padding: .5rem .65rem; border-left: 2px solid #77897d; background: #222f27; color: #d3ded5; font-size: .85rem; overflow-wrap: anywhere; }
 #model-license strong { color: #ecefea; }
+
+/* Compact channel controls at small strip widths. */
+.stem > label, .stem > output, .stem > span { min-width: 0; max-width: 100%; white-space: nowrap; }
+.stem > button { min-width: 0; max-width: 100%; padding-inline: .35rem; }
+@container (max-width: 4.5rem) {
+  .stem > label, .stem > output, .stem > span, .stem > button { font-size: .8rem; }
+  .stem > button { padding-inline: .2rem; }
+}
