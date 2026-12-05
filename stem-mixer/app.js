@@ -103,7 +103,7 @@ function showProject(project, buffers) {
   $('details').textContent = `${(project.frames / RATE).toFixed(1)} s · ${project.backend}`;
   $('seek').max = mixer.duration;
   $('master').value = project.master;
-  showGain($('master-value'), project.master);
+  showGain($('master-value'), project.master, $('master'));
   renderLoop();
   $('stems').replaceChildren(...STEMS.map((stem, i) => {
     const row = document.createElement('div');
@@ -125,10 +125,10 @@ function showProject(project, buffers) {
     };
     const value = document.createElement('output');
     value.setAttribute('for', id);
-    showGain(value, project.gains[i]);
+    showGain(value, project.gains[i], slider);
     slider.oninput = () => {
       project.gains[i] = Number(slider.value);
-      showGain(value, project.gains[i]);
+      showGain(value, project.gains[i], slider);
       adjust();
     };
     mute.onclick = () => {
@@ -334,8 +334,9 @@ function fail(job, message) {
   $('retry').hidden = false;
 }
 
-function showGain(output, value) {
+function showGain(output, value, slider) {
   output.textContent = `${Math.round(value * 100)}%`;
+  slider.style.setProperty('--fader-fill', `${Math.max(0, Math.min(1, value)) * 100}%`);
 }
 
 function renderLoop(preview) {
@@ -472,7 +473,7 @@ $('seek').oninput = () => {
 $('master').oninput = () => {
   current.master = Number($('master').value);
   mixer.setMaster(current.master);
-  showGain($('master-value'), current.master);
+  showGain($('master-value'), current.master, $('master'));
   settingsChanged();
 };
 $('projects').onchange = () => openProject($('projects').value);
