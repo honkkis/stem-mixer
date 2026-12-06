@@ -1,4 +1,5 @@
 """Export three SCNet-RoFormer masks (vocals, bass, drums) for FP32 browser inference."""
+import argparse
 import hashlib
 from pathlib import Path
 import importlib.util
@@ -11,7 +12,7 @@ import torch
 import torch.nn.functional as F
 import yaml
 
-from prepare_mega53 import ROOT, download, bound_graph_concats, pack_model
+from prepare_mega53 import ROOT, download, bound_graph_concats, export_remote, pack_model
 
 CACHE = ROOT / "models/scnet-roformer-source"
 TARGET = ROOT / "models/scnet-roformer"
@@ -19,7 +20,9 @@ COMMIT = "1ad1194b6f99aa367087e2ea9102d304cc46517b"
 SOURCE = "https://raw.githubusercontent.com/ZFTurbo/Music-Source-Separation-Training/" + COMMIT + "/models/scnet_roformer/scnet_roformer.py"
 SOURCE_BLOB = "77d4193d63ba8fd55b3f1852ffd75ced8093bcc9"
 RELEASE = "https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/download/v1.0.24/"
+DOWNLOAD_PROXY = "https://gh-proxy.org/"
 NAME = "scnet_roformer_fp16_musdb_moises_sdr_9.3759"
+CHECKPOINT_SHA256 = "34e1d65708d77491012aeeda3c0a84a6e8da67bc967c75bc2fabcb7ed541f3cb"
 STEMS = ("vocals", "bass", "drums")
 SAMPLES = 352800
 
@@ -34,7 +37,7 @@ ConfigLoader.add_constructor(
 )
 
 
-def load_model():
+def load_model(*, remote=False):
     from urllib.request import urlretrieve
     CACHE.mkdir(parents=True, exist_ok=True)
     source = CACHE / "scnet_roformer.py"
@@ -56,7 +59,7 @@ def load_model():
     config_path = download(RELEASE + NAME + ".yaml", CACHE / "config.yaml",
                            "b266174fc1333a3335f9808293d896df8878e7a73c0435b8bd1ea85e8f77de17")
     checkpoint = download(RELEASE + NAME + ".ckpt", CACHE / "model.ckpt",
-                          "34e1d65708d77491012aeeda3c0a84a6e8da67bc967c75bc2fabcb7ed541f3cb")
+                          CHECKPOINT_SHA256)
     config = yaml.load(config_path.read_text(), Loader=ConfigLoader)
     model = upstream.SCNetRoformer(**config["model"]).eval()
     state = torch.load(checkpoint, map_location="cpu", weights_only=True)
@@ -64,6 +67,12 @@ def load_model():
     model.load_state_dict(state, strict=True)
     assert model.nfft == 4096 and model.hop_length == 1024 and model.audio_channels == 2
     assert all(name in model.sources for name in STEMS)
+    if remote:
+        url = RELEASE + NAME + ".ckpt"
+        source = {"url": url, "downloadUrl": DOWNLOAD_PROXY + url, "filename": NAME + ".ckpt",
+                  "bytes": checkpoint.stat().st_size, "sha256": CHECKPOINT_SHA256,
+                  "label": "SCNet-RoFormer"}
+        return model, upstream, state, source
     return model, upstream
 
 
@@ -139,7 +148,10 @@ def patch_attention(model, upstream):
 def main():
     torch.set_num_threads(4)
     torch.manual_seed(53)
-    model, upstream = load_model()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--remote", action="store_true", help="Also generate a weight-free graph and mapping")
+    args = parser.parse_args()
+    model, upstream, *remote = load_model(remote=args.remote)
     frames = math.ceil(SAMPLES / model.hop_length) + model.nfft // model.hop_length - 1
     frames += frames % 2
     assert frames == 348
@@ -175,6 +187,9 @@ def main():
         bound_graph_concats(graph)
         onnx.checker.check_model(graph)
         pack_model(graph, TARGET)
+        if remote:
+            state, source = remote
+            export_remote(core, spectrum, raw, [("scnet", state, None)], {"scnet": source}, TARGET)
     print(f"SCNet-RoFormer three-head graph written to {TARGET}")
 
 

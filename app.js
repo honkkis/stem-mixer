@@ -1,8 +1,8 @@
 import { decode, wave } from './audio.js';
 import { RATE, SEGMENT, STEMS } from './dsp.js';
 
-import { modelFileLabel, modelNames, setupModel } from './model-selection.js';
-import { browserWeights } from './model-source.js';
+import { modelFileLabel, modelLoadControls, modelNames, setupModel } from './model-selection.js';
+import { browserWeights, remoteOnly } from './model-source.js';
 
 const byId = id => document.getElementById(id);
 const status = byId('status');
@@ -14,6 +14,7 @@ const cancel = byId('cancel');
 const progress = byId('progress');
 const mode = byId('mode');
 const model = byId('separation-model');
+const modelLoading = modelLoadControls(message => { status.textContent = message; }, progress, browserWeights);
 let modelReady = false;
 const trackUrls = [];
 let file;
@@ -27,6 +28,7 @@ let selectedMode = false;
 mode.addEventListener('change', () => { selectedMode = true; });
 
 async function chooseDefault() {
+  if (remoteOnly) byId('optional-models').hidden = true;
   if (browserWeights) {
     byId('weights-note').hidden = false;
     for (const backend of ['native', 'webgpu-fp16']) mode.querySelector(`[value="${backend}"]`).remove();
@@ -49,6 +51,7 @@ void chooseDefault().then(async () => {
 
 function setBusy(value) {
   busy = value;
+  modelLoading.busy(value);
   picker.disabled = mode.disabled = value;
   model.disabled = value || !modelReady;
   separate.disabled = bench.disabled = value || !file;
@@ -145,6 +148,7 @@ function renderBenchmark(data) {
 }
 
 function receive({ data }) {
+  if (modelLoading.receive(data, worker)) return;
   switch (data.type) {
     case 'status':
       status.textContent = data.message;
@@ -194,6 +198,7 @@ function measureBackend(backend, left, right) {
     cancelBenchmark = () => finish(null);
     measurement.onerror = event => finish({ mode: backend, error: event.message || 'Worker failed.' });
     measurement.onmessage = ({ data }) => {
+      if (modelLoading.receive(data, measurement)) return;
       if (data.type === 'benchmark-mode') finish(data.report);
       else if (data.type === 'error') finish({ mode: backend, error: data.message });
     };

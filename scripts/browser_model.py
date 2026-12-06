@@ -1,5 +1,4 @@
 """Extract a weight-free ONNX graph and its checkpoint-to-initializer mapping."""
-import gzip
 import hashlib
 import json
 from itertools import permutations
@@ -12,6 +11,7 @@ import torch
 from onnx import numpy_helper
 from safetensors.numpy import load_file
 
+from remote_graph import EXTERNAL, audit_fixed, write_template
 from prepare import FRAMES, MODELS, export_graph, load_checkpoint, sha256, tile_attention, verified_download
 
 CHECKPOINT = (
@@ -19,7 +19,6 @@ CHECKPOINT = (
     "3c5ee475be622df764938de97e4281a7b07ffa58/5c90dfd2.safetensors",
     "d2a1745f0744721f6b8ca5bf469b67c651ea5ed1b52998cab033b2158609d411",
 )
-EXTERNAL = "checkpoint.bin"
 
 
 def data_key(array):
@@ -73,7 +72,6 @@ def extract(reference, checkpoint, target):
 
     target.mkdir(parents=True, exist_ok=True)
     tensors = []
-    unmatched = []
     with TemporaryDirectory() as directory:
         check_dir = Path(directory)
         offset = 0
@@ -82,13 +80,12 @@ def extract(reference, checkpoint, target):
                 array = numpy_helper.to_array(tensor)
                 match = matches.get(data_key(array)) if array.dtype == np.float32 else None
                 if match is None:
-                    unmatched.append(tensor.name)
                     continue
                 recipe, converted = match
                 data.write(converted.tobytes())
                 onnx.external_data_helper.set_external_data(tensor, EXTERNAL, offset, array.nbytes)
                 tensor.ClearField("raw_data")
-                tensors.append(recipe)
+                tensors.append({**recipe, "initializer": tensor.name})
                 offset += array.nbytes
         # Serialize directly so ONNX does not copy the external weights next to the template.
         external_sha256 = sha256(check_dir / EXTERNAL)
@@ -110,35 +107,17 @@ def extract(reference, checkpoint, target):
             parameter.zero_()
     zero_graph = tile_attention(export_graph(zero_model)).graph
 
-    def constant_key(tensor):
-        array = numpy_helper.to_array(tensor)
-        return tensor.data_type, tuple(tensor.dims), data_key(array)
-
-    def attribute_tensors(graph):
-        for node in graph.node:
-            for attribute in node.attribute:
-                if attribute.type == onnx.AttributeProto.TENSOR:
-                    yield attribute.t
-                yield from attribute.tensors
-
-    # Constant folding deduplicates values and can rename constants.
-    fixed = {constant_key(tensor) for tensor in (*zero_graph.initializer, *attribute_tensors(zero_graph))}
-    kept = [tensor for tensor in original.graph.initializer if tensor.name in unmatched]
-    for tensor in (*kept, *attribute_tensors(original.graph)):
-        if constant_key(tensor) not in fixed:
-            raise ValueError(f"Unmapped checkpoint-dependent constant: {tensor.name}")
+    audit_fixed(onnx.load_model_from_string(graph), onnx.helper.make_model(zero_graph))
     print(f"Externalized {len(tensors)} initializers, {offset:,} bytes.")
-    compressed = gzip.compress(graph, mtime=0)
-    if len(compressed) > 5_000_000:
-        raise ValueError("Compressed graph template unexpectedly exceeds 5 MB.")
-    (target / "graph.onnx.gz").write_bytes(compressed)
     manifest = {
-        "url": CHECKPOINT[0], "sha256": CHECKPOINT[1], "bytes": checkpoint.stat().st_size,
+        "format": "safetensors-v1",
+        "checkpoint": {"url": CHECKPOINT[0], "sha256": CHECKPOINT[1],
+                       "bytes": checkpoint.stat().st_size, "filename": "5c90dfd2.safetensors",
+                       "label": "HTDemucs 6s"},
         "external": EXTERNAL, "externalBytes": offset, "externalSha256": external_sha256,
         "tensors": tensors,
     }
-    (target / "weights.json").write_text(json.dumps(manifest, separators=(",", ":")) + "\n")
-    print(f"Compressed graph template: {len(compressed):,} bytes.")
+    write_template(onnx.load_model_from_string(graph), target, manifest)
 
 
 if __name__ == "__main__":

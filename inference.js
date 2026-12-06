@@ -10,7 +10,7 @@ const WASM_THREADS = globalThis.crossOriginIsolated ? Math.min(navigator.hardwar
 const dist = new URL('./node_modules/onnxruntime-web/dist/', import.meta.url).href;
 const modes = new Set(['webgpu-fp32', 'webgpu-fp16', 'wasm', 'native']);
 
-export async function openSession(mode, modelId = 'htdemucs') {
+export async function openSession(mode, modelId = 'htdemucs', modelLoading) {
   if (!['htdemucs', 'mega53', 'mega53-gp', 'scnet-roformer', 'hybrid'].includes(modelId)) throw new Error('Unknown separation model.');
   const mega = modelId === 'mega53' || modelId === 'mega53-gp';
   if (modelId !== 'htdemucs' && !['webgpu-fp32', 'wasm'].includes(mode)) throw new Error('This model requires an FP32 browser backend.');
@@ -23,6 +23,7 @@ export async function openSession(mode, modelId = 'htdemucs') {
   let adapterInfo = null;
   let adapter;
   if (gpu) {
+    modelLoading?.report({ message: 'Checking WebGPU adapter…', gpuPhase: 'startup' });
     adapter = await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' });
     if (!adapter) throw new Error('WebGPU adapter unavailable in this browser.');
     if (mode === 'webgpu-fp16' && !adapter.features.has('shader-f16')) {
@@ -32,31 +33,36 @@ export async function openSession(mode, modelId = 'htdemucs') {
     adapterInfo = { vendor, architecture, device, description, isFallbackAdapter };
   }
   // Hybrid opens and releases one component at a time in the worker.
-  if (modelId === 'hybrid') return { modelId, mode, adapterInfo, setupMs: 0, wasmThreads: WASM_THREADS };
+  if (modelId === 'hybrid') {
+    if (gpu) modelLoading?.report({ message: 'WebGPU adapter ready.', gpuPhase: 'idle' });
+    return { modelId, mode, modelLoading, adapterInfo, setupMs: 0, wasmThreads: WASM_THREADS };
+  }
   const ort = gpu
     ? await import('./node_modules/onnxruntime-web/dist/ort.webgpu.min.mjs')
     : await import('./node_modules/onnxruntime-web/dist/ort.wasm.min.mjs');
   ort.env.wasm.wasmPaths = dist;
   ort.env.wasm.numThreads = WASM_THREADS;
   if (adapter && !ort.env.webgpu.device) ort.env.webgpu.adapter = adapter;
+  if (gpu) modelLoading?.report({ message: 'Loading model files…', gpuPhase: 'idle' });
   const precision = mode === 'webgpu-fp16' ? 'fp16' : 'fp32';
   const model = new URL(`./models/htdemucs-${precision}.onnx`, import.meta.url);
   const started = performance.now();
   let graph, externalData;
   if (mega) {
     const { loadMega53 } = await import('./mega53.js');
-    ({ graph, externalData } = await loadMega53(modelId));
+    ({ graph, externalData } = await loadMega53(modelId, modelLoading));
   } else if (modelId === 'scnet-roformer') {
     const { loadSCNet } = await import('./scnet-roformer.js');
-    ({ graph, externalData } = await loadSCNet());
+    ({ graph, externalData } = await loadSCNet(modelLoading));
   } else if (browserWeights) {
     const { loadBrowserModel } = await import('./browser-model.js');
-    ({ graph, externalData } = await loadBrowserModel());
+    ({ graph, externalData } = await loadBrowserModel(modelLoading));
   } else {
     const response = await fetch(model);
     if (!response.ok) throw new Error('Model file unavailable. Run scripts/prepare.py first.');
     graph = await response.arrayBuffer();
   }
+  modelLoading?.report({ message: 'Initializing inference…', phase: 'initialize', gpuPhase: gpu ? 'startup' : undefined });
   const session = await ort.InferenceSession.create(graph, {
     ...(externalData && { externalData }),
     executionProviders: [gpu ? 'webgpu' : 'wasm'],

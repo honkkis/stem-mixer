@@ -21,7 +21,7 @@ button[aria-pressed="true"], #play { color: #182118; background: #daf69f; }
 input[type=range], progress { accent-color: #daf69f; }
 #seek { min-width: 8rem; flex: 1; }
 #stems { display: grid; gap: .5rem; }
-.stem { display: grid; grid-template-columns: 5rem minmax(3rem,1fr) auto; align-items: center; gap: .75rem; padding: .45rem .55rem; background: #222f27; border-radius: .4rem; }
+.stem { display: grid; grid-template-columns: 5rem minmax(3rem,1fr) auto; align-items: center; gap: .75rem; padding: .45rem .55rem; background: #29372e; border-radius: .4rem; }
 .stem input { width: 100%; }
 h2 { overflow-wrap: anywhere; }
 a { color: #daf69f; }
@@ -32,7 +32,7 @@ dialog::backdrop { background: #000a; }
 #stems { display: flex; gap: .5rem; margin: 0; }
 .stem { display: grid; grid-template-columns: 1fr; grid-template-rows: auto 8rem auto auto; justify-items: center; gap: .4rem; min-width: 5rem; padding: .6rem; border-top: 3px solid var(--stem-color, #daf69f); }
 .stem input[type=range] { writing-mode: vertical-lr; direction: rtl; width: 1.5rem; height: 8rem; accent-color: var(--stem-color, #daf69f); }
-.master-strip { background: #304035; }
+.master-strip { background: #37483b; }
 #timeline { position: relative; height: 10rem; background: #111715; margin-top: .7rem; overflow: hidden; touch-action: none; }
 #waveforms { width: 100%; height: 100%; display: block; }
 #region, #playhead, .loop-handle { position: absolute; top: 0; bottom: 0; }
@@ -43,3 +43,176 @@ dialog::backdrop { background: #000a; }
 #legend span { border-bottom: 2px solid var(--stem-color); }
 .loop-controls { margin-bottom: .5rem; }
 .loop-controls input { vertical-align: middle; }
+
+/* Compact, responsive mixer workspace */
+:root { font: 15px/1.45 system-ui, sans-serif; }
+main { max-width: 82rem; padding: clamp(.85rem, 2.5vw, 2rem); }
+h1 { font-size: clamp(2rem, 4vw, 3rem); line-height: 1.1; }
+header p { margin: .35rem 0; font-size: .88rem; }
+header p + p { color: #b8c3bb; }
+section { margin-top: 1rem; padding: 1rem 1.25rem; background: #222d27; border-color: #405047; }
+.workspace-controls { display: flex; flex-direction: column; align-items: stretch; gap: 0; }
+.workspace-controls > section { width: 100%; min-width: 0; }
+.file-panel #drop { width: 100%; }
+#drop { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .45rem .8rem; padding: .65rem; }
+#file { min-width: 0; max-width: 100%; font: inherit; }
+#file::file-selector-button { font: inherit; border: 1px solid #64776a; border-radius: .35rem; background: #26352c; color: inherit; padding: .3rem .6rem; cursor: pointer; }
+#drop + .row { margin-top: .55rem; }
+.model-choice label, .projects-panel label { display: flex; flex: 1; align-items: center; flex-wrap: wrap; gap: .4rem .6rem; min-width: 0; }
+.model-choice select, #projects { flex: 1; min-width: 0; max-width: 100%; }
+#model-status, #checkpoint-import, #status, #backend-status { margin: .4rem 0; font-size: .85rem; }
+.import-status { gap: .45rem; }
+.import-status p { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+#progress { width: 100%; height: .6rem; display: block; }
+.projects-panel .row { gap: .45rem; }
+.settings-actions { justify-content: space-between; }
+button, select { min-height: 2.25rem; }
+button:disabled { opacity: .48; }
+button:not(:disabled):hover { border-color: #daf69f; }
+.track-heading { gap: .4rem .9rem; justify-content: space-between; margin-bottom: .45rem; }
+.track-heading h2 { font-size: 1.2rem; margin: 0; min-width: 0; }
+.track-heading #details { margin: 0; font-size: .85rem; }
+.transport { gap: .5rem; }
+.icon-button { display: inline-grid; place-items: center; flex: 0 0 2.6rem; width: 2.6rem; height: 2.6rem; padding: 0; }
+.icon-button svg { width: 1.35rem; height: 1.35rem; }
+#play[data-playing="false"] .pause-icon, #play[data-playing="true"] .play-icon { display: none; }
+#clock, .loop-controls output, .stem span { font-variant-numeric: tabular-nums; }
+#clock { white-space: nowrap; }
+#timeline { height: clamp(8rem, 18vh, 12rem); border-radius: .35rem; }
+#legend { gap: .4rem 1rem; font-size: .82rem; padding: .35rem 0; }
+.loop-controls { gap: .4rem .9rem; margin-bottom: .35rem; }
+.loop-controls label { display: flex; align-items: center; flex: 1 1 15rem; min-width: 0; gap: .45rem; font-size: .85rem; }
+.loop-controls input { flex: 1; min-width: 3rem; }
+.loop-controls output { min-width: 5.2rem; text-align: right; white-space: nowrap; }
+/* Seven equal-width strips, with proportional fader caps. */
+#channels { display: grid; grid-template-columns: repeat(7, minmax(3.5rem, 1fr)); gap: clamp(.2rem, .65vw, .5rem); width: 100%; min-width: 0; max-width: 100%; overflow-x: auto; }
+#stems { display: contents; }
+.stem { min-width: 0; grid-template-columns: minmax(0, 1fr); gap: .35rem; padding-inline: clamp(.2rem, .8vw, .85rem); container-type: inline-size; overflow: hidden; }
+.stem input[type=range] {
+  --fader-width: 1.8rem;
+  --fader-width: min(100cqi, clamp(1rem, 34cqi, 2.4rem));
+  --fader-fill: 0%;
+  --fader-thumb-height: 1.35rem;
+  width: 34%;
+  width: var(--fader-width);
+  max-width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  justify-self: center;
+  cursor: ns-resize;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  appearance: none;
+  -webkit-appearance: none;
+  background:
+    linear-gradient(to top, var(--stem-color, #daf69f) 0 var(--fader-fill), transparent var(--fader-fill) 100%) center / 6px calc(100% - var(--fader-thumb-height)) no-repeat,
+    linear-gradient(#111715, #111715) center / 7px calc(100% - var(--fader-thumb-height)) no-repeat;
+  border-radius: .35rem;
+}
+.stem input[type=range]::-webkit-slider-runnable-track {
+  width: 100%; height: 100%; padding: 0; border: 0; background: transparent;
+}
+.stem input[type=range]::-webkit-slider-thumb {
+  appearance: none; -webkit-appearance: none;
+  box-sizing: border-box; width: 100%; max-width: 100%; height: var(--fader-thumb-height);
+  border: 1px solid var(--stem-color, #daf69f);
+  border-radius: .25rem;
+  background: linear-gradient(to bottom, #52665a 0 43%, var(--stem-color, #daf69f) 43% 57%, #52665a 57%);
+}
+.stem input[type=range]::-moz-range-track {
+  width: 100%; height: 100%; padding: 0; border: 0; background: transparent;
+}
+.stem input[type=range]::-moz-range-thumb {
+  box-sizing: border-box; width: var(--fader-width); max-width: 100%; height: var(--fader-thumb-height);
+  border: 1px solid var(--stem-color, #daf69f);
+  border-radius: .25rem;
+  background: linear-gradient(to bottom, #52665a 0 43%, var(--stem-color, #daf69f) 43% 57%, #52665a 57%);
+}
+.credits { color: #b8c3bb; font-size: .8rem; border-top: 1px solid #37463d; margin-top: .9rem; padding-top: .45rem; }
+.credits p { margin: .2rem 0; }
+@media (max-width: 760px) {
+  section { padding: .85rem; }
+  #seek { min-width: 4rem; }
+  .projects-panel label { flex-basis: 12rem; }
+}
+
+/* Keep the selected model license directly below the selector. */
+#model-license { margin: .45rem 0 .4rem; padding: .5rem .65rem; border-left: 2px solid #77897d; background: #29372e; color: #d3ded5; font-size: .85rem; overflow-wrap: anywhere; }
+#model-license strong { color: #ecefea; }
+
+/* Compact channel controls at small strip widths. */
+.stem > label, .stem > output, .stem > span { min-width: 0; max-width: 100%; white-space: nowrap; }
+.stem > button { min-width: 0; max-width: 100%; padding-inline: .35rem; }
+@container (max-width: 4.5rem) {
+  .stem > label, .stem > output, .stem > span, .stem > button { font-size: .8rem; }
+  .stem > button { padding-inline: .2rem; }
+}
+
+
+/* Phone layouts must not depend on minimum content widths or browser text inflation. */
+@media (max-width: 600px) {
+  :root { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  body { margin: 0; }
+  main { width: 100%; min-width: 0; padding-inline: .5rem; }
+  section, #mixer { min-width: 0; max-width: 100%; }
+  #mixer { padding-inline: .4rem; }
+  #channels {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 2px;
+    padding-inline: 0;
+  }
+  .stem { padding-inline: 2px; gap: .3rem; }
+  .stem input[type=range] {
+    --fader-width: min(100cqi, clamp(1rem, 48cqi, 2rem));
+    width: 48%;
+    width: var(--fader-width);
+    justify-self: center;
+  }
+  .stem > label, .stem > output, .stem > span, .stem > button {
+    font-size: clamp(9px, 2.65vw, 12px);
+    line-height: 1.25;
+  }
+  .stem > label { white-space: normal; overflow-wrap: anywhere; text-align: center; }
+  .stem > button { padding-inline: 1px; }
+  .track-heading > *, #checkpoint-import, #model-status { max-width: 100%; overflow-wrap: anywhere; }
+  .model-choice label, .projects-panel label { min-width: 0; }
+  .model-choice select, #projects { flex: 1 1 100%; width: 100%; min-width: 0; max-width: 100%; }
+  #checkpoint-file { max-width: 100%; }
+}
+
+/* Full channel-width touch target; no page panning inside the fader area. */
+.fader-touch-zone { display: grid; place-items: center; width: 100%; height: 100%; min-width: 0; touch-action: none; -webkit-user-select: none; user-select: none; }
+.fader-touch-zone > input[type=range] { height: 100%; }
+
+/* Independent mixer audio and waveform switches. */
+.stem { grid-template-rows: auto 8rem auto auto auto auto; }
+.stem > button { width: 100%; max-width: 6rem; }
+.stem > .solo-button[aria-pressed="true"] { background: #e6ba62; color: #242014; border-color: #e6ba62; }
+.stem > .waveform-button[aria-pressed="true"] { color: var(--stem-color); background: #18251e; border-color: var(--stem-color); }
+.stem > .waveform-button[aria-pressed="false"] { opacity: .65; }
+#legend { gap: .3rem .6rem; }
+#legend button { font: inherit; min-height: 1.8rem; padding: .18rem .45rem; color: var(--stem-color); border-color: var(--stem-color); background: #18251e; }
+#legend button[aria-pressed="false"] { opacity: .45; text-decoration: line-through; background: transparent; }
+#drop { position: relative; }
+#drop .file-choose-button { display: inline-block; border: 1px solid #64776a; border-radius: .35rem; background: #26352c; padding: .3rem .6rem; cursor: pointer; }
+#drop:focus-within .file-choose-button { outline: 2px solid #daf69f; outline-offset: 2px; }
+#drop #file { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; }
+#drop:has(#file:disabled) .file-choose-button { opacity: .48; cursor: default; }
+#mp3-name { min-width: 0; max-width: 100%; overflow-wrap: anywhere; color: #d3ded5; }
+@media (max-width: 600px) {
+  .stem > button { max-width: 100%; padding-inline: 1px; }
+}
+
+/* Export the original separated WAVs, independently of mixer settings. */
+.stem { grid-template-rows: auto 8rem auto auto auto auto auto; }
+.stem > .export-stem { color: #d3ded5; }
+.export-actions { margin-top: .5rem; gap: .45rem .75rem; }
+#export-status { font-size: .82rem; color: #b8c3bb; min-width: 0; overflow-wrap: anywhere; }
+
+/* Download only on a real link gesture, after the file is prepared. */
+#download-ready { display: inline-flex; align-items: center; min-height: 2.25rem; padding: .35rem .65rem; border: 1px solid #daf69f; border-radius: .4rem; background: #daf69f; color: #182118; text-decoration: none; font-weight: 600; }
+#download-ready:hover { background: #e8ffd0; }
+#export-status { flex: 1 1 12rem; }

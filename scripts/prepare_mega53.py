@@ -54,7 +54,7 @@ def download(url, path, digest):
     return path
 
 
-def load_model(heads=HEADS):
+def load_model(heads=HEADS, *, sources=None, checkpoints=None):
     folder = CACHE / "models/bs_roformer"
     for filename, digest in SOURCE.items():
         relative = f"models/bs_roformer/{filename}"
@@ -67,9 +67,18 @@ def load_model(heads=HEADS):
                       mask_estimator_depth=2, mlp_expansion_factor=2, flash_attn=False)
     merged, trunk = {}, {}
     for index, (stem, digest) in enumerate(heads.items()):
-        path = download(HUB + f"bs_mega_53stem_{stem}_mvsep.ckpt", CACHE / f"{stem}.ckpt", digest)
+        filename = f"bs_mega_53stem_{stem}_mvsep.ckpt"
+        url = HUB + filename
+        path = download(url, CACHE / f"{stem}.ckpt", digest)
+        if checkpoints is not None:
+            checkpoints[stem] = {"url": url, "filename": filename, "bytes": path.stat().st_size,
+                                 "sha256": digest, "label": f"Mega 53 {stem}"}
         state = torch.load(path, map_location="cpu", weights_only=True)
         state = state.get("state_dict", state)
+        if sources is not None:
+            if index == 0:
+                sources.append((stem, state, False))
+            sources.append((stem, state, True))
         shared = {key: value for key, value in state.items() if not key.startswith("mask_estimators.")}
         if index == 0:
             trunk = shared
@@ -177,14 +186,47 @@ def pack_model(graph, target):
     (target / "weights.json").write_text(json.dumps({"files": manifest}, indent=2) + "\n")
 
 
+def export_remote(core, spectrum, raw, sources, checkpoints, target):
+    from rotary_embedding_torch import RotaryEmbedding
+
+    from remote_graph import extract
+
+    proof_path = raw.with_name("proof.onnx")
+    with torch.no_grad():
+        # Both exports reuse rotary tables. Regenerate those in the audit from
+        # the architecture's fixed frequencies after proving exact FP16 parity.
+        rotary = [module for module in core.modules() if isinstance(module, RotaryEmbedding)]
+        fixed = []
+        for module in rotary:
+            frequency = RotaryEmbedding(dim=2 * module.freqs.numel()).freqs.half().float()
+            if module.learned_freq or not torch.equal(module.freqs, frequency):
+                raise ValueError("Mega 53 rotary frequencies do not match the fixed architecture.")
+            fixed.append((module, frequency, module.cached_freqs_seq_len))
+        for parameter in core.parameters():
+            parameter.zero_()
+        for module, frequency, length in fixed:
+            module.freqs.copy_(frequency)
+            module.cached_freqs.zero_()
+            module.cached_freqs_seq_len = 0
+            module(torch.arange(length, dtype=torch.float32), seq_len=length)
+        torch.onnx.export(core, (spectrum,), str(proof_path), input_names=["spectrum"],
+                          output_names=["masks"], opset_version=17, dynamo=False)
+    graph = onnx.load(raw)
+    bound_graph_concats(graph)
+    extract(graph, onnx.load(proof_path), sources, checkpoints, ROOT / "models/remote" / target.name)
+    print(f"Remote model template written for {target.name}", flush=True)
+
+
 def main():
     torch.set_num_threads(4)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--guitar-piano', action='store_true', help='Export only the two hybrid-model heads')
+    parser.add_argument("--remote", action="store_true", help="Also generate a weight-free graph and mapping")
     args = parser.parse_args()
     heads = {k: HEADS[k] for k in ('guitar', 'piano')} if args.guitar_piano else HEADS
     target = ROOT / 'models/mega53-gp' if args.guitar_piano else TARGET
-    model = load_model(heads)
+    sources, checkpoints = [], {}
+    model = load_model(heads, sources=sources if args.remote else None, checkpoints=checkpoints if args.remote else None)
     core = MaskCore(model).eval()
     torch.manual_seed(53)
     spectrum = torch.randn(1, FRAMES, FEATURES)
@@ -204,7 +246,9 @@ def main():
         onnx.checker.check_model(graph)
         target.mkdir(exist_ok=True)
         pack_model(graph, target)
-        print(f"Mega 53 model written to {target}")
+        print(f"Mega 53 model written to {target}", flush=True)
+        if args.remote:
+            export_remote(core, spectrum, raw, sources, checkpoints, target)
 
 
 if __name__ == "__main__":

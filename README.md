@@ -1,6 +1,8 @@
-# HTDemucs 6s WebGPU
+# Stem Mixer
 
-[Open the live Stem Mixer](https://honkkis.github.io/stem-mixer/)
+**[Open the live Stem Mixer](https://honkkis.github.io/stem-mixer/)**
+
+The hosted mixer offers HTDemucs 6s, Mega 53, and SCNet-RoFormer + Mega 53 from a single model selector. The hybrid is the default when available, unless a previous selection has been saved. The interface is intended for scientific purposes only; users are responsible for complying with the model licenses and usage terms.
 
 A local web app that splits mono or stereo music into drums, bass, other, vocals, guitar, and piano. It plays the resulting stems and exports 44.1 kHz stereo float WAVs. Audio processing runs in a browser worker. Native CPU inference, when installed, runs on the same device through the loopback server.
 
@@ -13,7 +15,9 @@ graph template, its tensor mapping, the app, and the ONNX Runtime Web files. The
 checkpoint SHA-256, expands the FP16 storage values to FP32, and supplies the reconstructed
 initializers to ONNX Runtime in memory. The graph retains the existing attention tiling and external
 FFT pipeline. The static app offers WebGPU FP32 and WASM FP32. WASM uses one thread on hosts without
-cross-origin isolation.
+cross-origin isolation. The browser caches the verified original checkpoint in IndexedDB and
+checks its size and SHA-256 again before reuse. Clear it with **Clear downloaded checkpoints**.
+If the download fails, the app offers the pinned file for manual download and verifies it on import.
 
 From the Python and PyTorch environment described under “Run on a Mac”, build and preview the static files:
 
@@ -22,19 +26,27 @@ npm ci
 python -m pip install -r requirements-browser.txt
 python scripts/prepare.py --fp32-only
 python scripts/browser_model.py
-python scripts/build_static.py
+python scripts/build_static.py --remote-only
 python -m http.server 5199 --bind 127.0.0.1 --directory dist
 ```
 
-Open [the mixer preview](http://127.0.0.1:5199/stem-mixer/) or
-[the separation preview](http://127.0.0.1:5199/).
+Open [the mixer preview](http://127.0.0.1:5199/).
+The previous [mixer link](http://127.0.0.1:5199/stem-mixer/) forwards to the main page.
 Use an empty `dist` directory for each build. The build directory contains the static site,
 and build-time copies of the original checkpoint and reference ONNX stay under `models/`.
+The pilot includes HTDemucs 6s. The plain `build_static.py` command still supports local packed
+exports for the optional models.
+
+Run `python scripts/build_static.py --verify-remote` to audit the static inventory, including all
+initializers and tensor-valued node attributes. Run `python test/verify_remote_tensors.py` to
+compare the reconstructed weights byte-for-byte with the existing export.
 
 To verify on Chromium, run `python test/verify_browser_weights.py` after installing Playwright and
 Chromium as described below. The test fetches the real pinned weights from the browser and compares
 all six generated WAV files byte-for-byte against the existing ONNX export on the same backend.
-Select `--mode webgpu-fp32` to repeat on a WebGPU adapter.
+It also checks reuse, cancellation, corrupt cache entries, and fallback import. Select
+`--mode webgpu-fp32` to repeat on a WebGPU adapter. The remote HTDemucs workflow uploads the
+audited static files for review. Public deployment remains gated on licensing review.
 
 The author’s Hugging Face model card identifies the checkpoint and omits an explicit license.
 The Demucs maintainer [states that pretrained weights were provided for scientific purposes](https://github.com/facebookresearch/demucs/issues/327).
@@ -42,6 +54,23 @@ Direct browser download avoids hosting a copy of the weights. Permission for gen
 end-user inference remains unresolved. Publishing this source code does not grant additional rights to the pretrained weights.
 
 ## Mega 53 six-stem model
+
+Select **Mega 53 · six stems** in the main mixer. HTDemucs remains available in the model selector. On first separation,
+the browser downloads about 388 MB across five pinned upstream checkpoints, verifies
+each SHA-256, and reconstructs and verifies the FP32 weights before inference. The
+original checkpoints are cached in the browser. The Pages build contains the graph
+template and tensor mapping, and uses the same local-only audio pipeline.
+
+To build this variant after generating the HTDemucs browser files:
+
+```sh
+python -m pip install -r requirements-mega53.txt
+python scripts/prepare_mega53.py --remote
+python test/verify_remote_tensors.py --mega53
+python scripts/build_static.py --remote-only --mega53-default
+python scripts/build_static.py --verify-remote --mega53-default
+```
+
 
 Choose **Mega 53 · six stems** in the separator or below the mixer’s MP3 drop area.
 The drums, bass, vocal, guitar, and piano heads run after one shared band-split
@@ -53,8 +82,8 @@ STFT, complex masks, inverse STFT, and overlap-add outside ONNX.
 The export uses 131,072 samples per window at 44.1 kHz (about 2.97 s),
 with 50% overlap. This is shorter than the inference windows in the upstream
 configuration. Separation quality at this context still needs a listening comparison.
-The browser fetches about 180 MB of Mega 53 graph and weights from the static host
-when first selected for separation. HTDemucs fetches its own checkpoint from Hugging Face.
+In a plain static build with packed assets, the browser fetches about 180 MB
+of Mega 53 graph and weights from the app host when first selected for separation. HTDemucs fetches its own checkpoint from Hugging Face.
 
 Build the Mega 53 assets in the Python/PyTorch environment described below:
 
@@ -108,7 +137,7 @@ On Linux x86-64, add `--index-url https://download.pytorch.org/whl/cpu` to the P
 
 ## Stem mixer
 
-Open [the stem mixer](http://127.0.0.1:5199/stem-mixer/) on the same running server. Drop an MP3 to separate it and save a browser-local project. Reopen projects from the dropdown and use the shared transport, master fader, or per-stem faders and mutes. IndexedDB holds the stem audio and mixer settings at this browser origin.
+Open [the stem mixer](http://127.0.0.1:5199/stem-mixer/) on the same running server. Drop an MP3 to separate it and save a browser-local project. Reopen projects from the dropdown and use the shared transport, loop controls, master fader, per-stem gain, mute, multi-solo and independent waveform visibility controls. Click WAV to prepare an individual original stereo float WAV, or Export all stems (ZIP) to prepare all six. Then use the download link or a supported native save/share option. Exports retain the song, stem and model names, independently of mixer settings. IndexedDB holds the stem audio and mixer settings at this browser origin. The local download service worker can temporarily store prepared downloads in CacheStorage; audio is never uploaded.
 
 ## Native CPU mode
 
@@ -163,6 +192,26 @@ The benchmark browser exposed no hardware WebGPU adapter. Both GPU modes still n
 - Verification music is fetched from the [librosa example collection](https://librosa.org/doc/latest/generated/librosa.ex.html), using excerpts of “Let’s Go Fishin’” by Karissa Hobbs (CC BY-NC-SA 4.0) and “Vibe Ace” by Kevin MacLeod (CC BY 4.0). Test audio is fetched during verification.
 
 ## SCNet-RoFormer + Mega 53 (experimental six-stem hybrid)
+
+Select **SCNet-RoFormer + Mega 53 · six stems** in the main mixer. The first run downloads the pinned SCNet checkpoint through
+[GH-Proxy](https://gh-proxy.com/en/docs/quick-start), which serves the upstream GitHub release
+with cross-origin access. The browser verifies the release file's SHA-256 and caches it.
+The guitar and piano checkpoints download from Hugging Face and share the same cache as the
+five-head Mega 53 page. The two Mega 53 heads share one transformer pass. SCNet has a
+separate pass for vocals, bass, and drums. The browser runs both sequentially.
+
+To build this variant after generating HTDemucs's browser files:
+
+```sh
+python -m pip install -r requirements-scnet-roformer.txt
+python scripts/prepare_mega53.py --remote
+python scripts/prepare_mega53.py --guitar-piano --remote
+python scripts/prepare_scnet_roformer.py --remote
+python test/verify_remote_tensors.py --hybrid
+python scripts/build_static.py --remote-only --hybrid-default
+python scripts/build_static.py --verify-remote --hybrid-default
+```
+
 
 Choose **SCNet-RoFormer + Mega 53 · six stems** in either model selector. In the mixer it is the default when both hybrid asset manifests are available and no explicit model preference has been saved.
 The two models receive the original mixture independently. SCNet-RoFormer

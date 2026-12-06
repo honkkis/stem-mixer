@@ -1,0 +1,86 @@
+name: Verify remote model hosting
+
+on:
+  push:
+    branches:
+      - codex/remote-model-hosting
+      - codex/mega53
+      - codex/scnet-mega53
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: remote-model-hosting-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-browser.txt
+            requirements-test.txt
+            requirements-mega53.txt
+            requirements-scnet-roformer.txt
+      - run: |
+          npm ci
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.7.1 torchaudio==2.7.1
+          python -m pip install -r requirements-test.txt -r requirements-browser.txt
+          python -m playwright install --with-deps chromium
+      - run: |
+          python scripts/prepare.py --fp32-only
+          python scripts/browser_model.py
+          python test/verify_remote_tensors.py
+        env:
+          OMP_NUM_THREADS: '4'
+      - if: github.ref_name == 'codex/mega53' || github.ref_name == 'codex/scnet-mega53'
+        run: |
+          python -m pip install -r requirements-mega53.txt
+          if ! command -v ffmpeg; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
+          node --test test/checkpoint_parser.mjs
+          python scripts/prepare_mega53.py --remote
+          python test/verify_remote_tensors.py --mega53
+      - if: github.ref_name == 'codex/scnet-mega53'
+        run: |
+          python -m pip install -r requirements-scnet-roformer.txt
+          python scripts/prepare_mega53.py --guitar-piano --remote
+          python scripts/prepare_scnet_roformer.py --remote
+          python test/verify_remote_tensors.py --hybrid
+          python scripts/build_static.py --remote-only --hybrid-default
+          python scripts/build_static.py --verify-remote --hybrid-default
+      - if: github.ref_name == 'codex/mega53'
+        run: |
+          python scripts/build_static.py --remote-only --mega53-default
+          python scripts/build_static.py --verify-remote --mega53-default
+      - if: github.ref_name != 'codex/mega53' && github.ref_name != 'codex/scnet-mega53'
+        run: |
+          python scripts/build_static.py --remote-only
+          python scripts/build_static.py --verify-remote
+      - run: python test/verify_browser_weights.py
+      - if: github.ref_name == 'codex/mega53'
+        run: python test/verify_remote_mega53.py
+      - if: github.ref_name == 'codex/scnet-mega53'
+        run: python test/verify_remote_mega53.py --model hybrid
+      - run: python test/verify_browser_weights.py --mode webgpu-fp32 --skip-if-no-hardware
+      - uses: actions/upload-artifact@v4
+        with:
+          name: remote-mixer-static
+          path: dist/
+          include-hidden-files: true
+          if-no-files-found: error
