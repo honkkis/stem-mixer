@@ -548,6 +548,19 @@ function wrapFader(slider) {
   zone.className = 'fader-touch-zone';
   slider.replaceWith(zone);
   zone.append(slider);
+  // Wheel up raises gain, wheel down lowers it, using the slider's native step.
+  zone.addEventListener('wheel', event => {
+    if (slider.disabled || slider.closest('[inert]') || event.ctrlKey ||
+        !event.deltaY || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
+    if (event.cancelable) event.preventDefault();
+    const previous = slider.value;
+    if (event.deltaY < 0) slider.stepUp();
+    else slider.stepDown();
+    if (slider.value !== previous) {
+      slider.dispatchEvent(new Event('input', { bubbles: true }));
+      slider.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+  }, { passive: false });
   let finger = null;
   let offset = 0;
   let geometry;
