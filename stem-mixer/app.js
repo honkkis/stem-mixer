@@ -479,7 +479,7 @@ async function start(selected) {
           const project = {
             id: crypto.randomUUID(), name: selected.name, createdAt: Date.now(), backend: job.backend, model: job.model,
             frames, sampleRate: RATE, duration: frames / RATE,
-            gains: STEMS.map(() => 1), mutes: STEMS.map(() => false), master: 0.9,
+            gains: STEMS.map(() => 1), mutes: STEMS.map(() => false), master: 1,
           };
           busy(true);
           status('Saving stems…');
@@ -611,7 +611,8 @@ function wrapFader(slider) {
 
 function showGain(output, value, slider) {
   output.textContent = `${Math.round(value * 100)}%`;
-  slider.style.setProperty('--fader-fill', `${Math.max(0, Math.min(1, value)) * 100}%`);
+  const fraction = (value - Number(slider.min)) / (Number(slider.max) - Number(slider.min));
+  slider.style.setProperty('--fader-fill', `${Math.max(0, Math.min(1, fraction)) * 100}%`);
 }
 
 function renderLoop(preview) {
