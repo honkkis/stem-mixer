@@ -1,4 +1,5 @@
 import { RATE } from './dsp.js';
+import { mixNormalizationGain } from './mix-normalization.js?v=02';
 import { openSession, separate } from './inference.js?v=02';
 
 let active;
@@ -82,7 +83,9 @@ self.onmessage = async ({ data: { mode, model = 'htdemucs', left, right, action,
     const { channels, ...timing } = await run(active, left, right, (fraction, label, gpuPhase) => {
       postMessage({ type: 'progress', fraction, label, gpuPhase });
     });
-    postMessage({ type: 'result', channels, timing }, channels.map(channel => channel.buffer));
+    postMessage({ type: 'status', message: 'Normalizing full mix…' });
+    const mixGain = mixNormalizationGain(channels);
+    postMessage({ type: 'result', channels, timing, mixGain }, channels.map(channel => channel.buffer));
   } catch (error) {
     const message = typeof error === 'number'
       ? `${mode} failed in ONNX Runtime (code ${error}).` : String(error);

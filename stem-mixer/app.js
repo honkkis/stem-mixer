@@ -2,7 +2,8 @@ import { decode, wave } from '../audio.js';
 import { makeZip, exportFilename, prepareNamedDownload, releaseNamedDownload } from './export.js?v=02';
 import { RATE, STEMS } from '../dsp.js';
 import { COLORS, Waveforms } from './waveform.js?v=02';
-import { Mixer } from './mixer.js';
+import { Mixer } from './mixer.js?v=02-mix-normalization';
+import { mixNormalizationGain } from '../mix-normalization.js?v=02';
 import { deleteProject, getProject, listProjects, saveProject, saveSettings } from './projects.js';
 
 import { modelFileLabel, modelLoadControls, setupModel } from '../model-selection.js?v=02';
@@ -244,6 +245,12 @@ function showProject(project, buffers) {
   flushSettings();
   transportRevision++;
   current = project;
+  // Older saved projects have no normalization metadata. Measure their raw stems once on open.
+  const needsNormalization = !(Number.isFinite(project.mixGain) && project.mixGain > 0);
+  if (needsNormalization) {
+    project.mixGain = mixNormalizationGain(buffers.flatMap(buffer => [buffer.getChannelData(0), buffer.getChannelData(1)]));
+    if (project.saved) settingsChanged();
+  }
   const valid = Number.isInteger(project.loopStart) && Number.isInteger(project.loopEnd) &&
     project.loopStart >= 0 && project.loopEnd <= project.frames && project.loopStart < project.loopEnd;
   if (!valid) project.loopStart = project.loopEnd = null;
@@ -449,7 +456,7 @@ async function start(selected) {
 
     function launch() {
       const retryOnGpuFailure = job.model === 'hybrid' && job.backend === 'webgpu-fp32';
-      const worker = job.worker = new Worker(new URL('../worker.js?v=02', import.meta.url), { type: 'module' });
+      const worker = job.worker = new Worker(new URL('../worker.js?v=02-mix-normalization', import.meta.url), { type: 'module' });
       worker.onerror = event => fail(job, event.message || 'Separation worker failed.');
       worker.onmessageerror = () => fail(job, 'Could not read the separation worker response.');
       worker.onmessage = async ({ data }) => {
@@ -480,6 +487,7 @@ async function start(selected) {
             id: crypto.randomUUID(), name: selected.name, createdAt: Date.now(), backend: job.backend, model: job.model,
             frames, sampleRate: RATE, duration: frames / RATE,
             gains: STEMS.map(() => 1), mutes: STEMS.map(() => false), master: 1,
+            mixGain: data.mixGain,
           };
           busy(true);
           status('Saving stems…');

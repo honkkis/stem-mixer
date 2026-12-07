@@ -18,7 +18,8 @@ export class Mixer {
       gain.connect(this.master);
       return gain;
     });
-    this.master.gain.value = settings.master / buffers.length;
+    this.mixGain = settings.mixGain;
+    this.master.gain.value = settings.master * this.mixGain;
     this.duration = buffers[0].duration;
     this.rate = buffers[0].sampleRate;
     this.repeat = Boolean(settings.repeat);
@@ -104,7 +105,7 @@ export class Mixer {
   }
 
   setMaster(gain) {
-    this.ramp(this.master.gain, gain / this.gains.length);
+    this.ramp(this.master.gain, gain * this.mixGain);
   }
 
   ramp(param, value) {

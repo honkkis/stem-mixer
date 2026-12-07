@@ -12,6 +12,7 @@ Audio files, inference, saved projects and exports stay on your device. The app 
 - Three separation models: HTDemucs 6s, Mega 53, and SCNet-RoFormer + Mega 53.
 - WebGPU FP32 inference with WASM FP32 available as an alternative.
 - Per-stem volume, mute, multi-solo and independent waveform visibility.
+- Full-mix peak normalization to -1 dBFS at 100% master gain, using one shared playback gain calculated after separation. Original WAV exports are unchanged; boosting the master or changing the stem mix can clip.
 - Playback, looping and browser-local saved projects.
 - Individual original stereo float WAV exports and ZIP export of all six stems, with song and model names.
 
